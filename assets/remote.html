@@ -103,6 +103,80 @@
     cursor: pointer;
   }
   .go-btn:active { opacity: 0.85; }
+  .mic-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .mic-btn.listening { border-color: var(--orange); color: var(--orange); }
+
+  /* Pin Unpin Chip */
+  .site-wrap { position: relative; display: flex; }
+  .site-wrap .site-btn { width: 100%; }
+  .site-del {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--orange);
+    color: #fff;
+    border: none;
+    font-size: 12px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  body.edit-pins .site-del { display: flex; }
+
+  /* 3-Tab iPhone Bottom Bar (Mobile Only — Desktop keeps full multi-column layout!) */
+  .mobile-nav {
+    display: none;
+  }
+  @media (max-width: 719px) {
+    .app { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+    [data-tab-panel] { display: none !important; }
+    [data-tab-panel].tab-active { display: flex !important; flex-direction: column; gap: 12px; }
+    .mobile-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 8px 14px calc(10px + env(safe-area-inset-bottom)) 14px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .nav-tab {
+      height: 40px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-tab.active {
+      color: #fff;
+      background: var(--orange);
+      border-color: var(--orange);
+    }
+  }
 
   /* Tabs Strip */
   .tabs-bar { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
@@ -323,149 +397,173 @@
     <!-- Open Tabs + Private Tab -->
     <div id="tabsBar" class="tabs-bar"></div>
 
-    <!-- URL / Search Sender -->
+    <!-- URL / Search Sender + Voice Mic -->
     <form id="urlForm" class="bar-row">
       <input id="urlInput" class="url-input" type="text" placeholder="Search Google or paste URL for TV..." autocomplete="off" />
+      <button id="micBtn" class="mic-btn" type="button" onclick="startVoiceSearch()" title="Voice Search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+          <path d="M5 10v2a7 7 0 0 0 14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+        </svg>
+      </button>
       <button class="go-btn" type="submit">Go</button>
     </form>
 
-    <!-- Dynamic Pinned Sites -->
-    <div id="pinsGrid" class="quick-sites"></div>
+    <!-- TAB 1: REMOTE (Trackpad, D-Pad, Volume, Utility, Type) -->
+    <div data-tab-panel="remote" class="tab-active" style="display:flex;flex-direction:column;gap:12px;">
+      <!-- Real TCL TV Speaker Volume -->
+      <div class="panel">
+        <div class="section-label"><span>TV Speaker Volume</span></div>
+        <div class="vol-row">
+          <button class="vol-btn" onclick="sendVol('down')">Vol −</button>
+          <div class="vol-readout" id="volReadout">TV Vol</div>
+          <button class="vol-btn" onclick="sendVol('up')">Vol +</button>
+          <button class="vol-btn" onclick="sendVol('mute')">Mute</button>
+        </div>
+      </div>
 
-    <!-- Video Controls + Live Scrubber + Cinema Mode -->
-    <div class="panel">
-      <div class="section-label">
-        <span>Video Controls</span>
-        <span id="vidStateLabel">Ready</span>
-      </div>
-      <div class="video-bar">
-        <button class="vid-btn" onclick="sendVideo('back10')">-10s</button>
-        <button class="vid-btn primary" onclick="sendVideo('toggle')" id="playBtn">Play</button>
-        <button class="vid-btn" onclick="sendVideo('fwd10')">+10s</button>
-        <button class="vid-btn" onclick="sendVideo('skipIntro')">+85s OP</button>
-        <button class="vid-btn" onclick="toggleCinema()" id="cinemaBtn">Cinema</button>
-        <button class="vid-btn" onclick="sendVideo('fullscreen')">Full</button>
-      </div>
-      <div class="scrubber-row" id="scrubberRow" style="display:none;">
-        <span id="vidCur">0:00</span>
-        <input id="vidScrub" type="range" min="0" max="100" value="0" />
-        <span id="vidDur">0:00</span>
-      </div>
-    </div>
-
-    <!-- Real TCL TV Speaker Volume -->
-    <div class="panel">
-      <div class="section-label"><span>TV Speaker Volume</span></div>
-      <div class="vol-row">
-        <button class="vol-btn" onclick="sendVol('down')">Vol −</button>
-        <div class="vol-readout" id="volReadout">TV Vol</div>
-        <button class="vol-btn" onclick="sendVol('up')">Vol +</button>
-        <button class="vol-btn" onclick="sendVol('mute')">Mute</button>
-      </div>
-    </div>
-
-    <!-- Trackpad + D-Pad -->
-    <div class="controls-grid">
-      <div class="trackpad-col">
-        <div class="trackpad-wrap">
-          <div id="trackpad" class="trackpad">
-            <div class="trackpad-label">Touch Trackpad</div>
-            <div class="trackpad-sub">1-finger move · Tap click · 2-finger scroll</div>
+      <!-- Trackpad + D-Pad -->
+      <div class="controls-grid">
+        <div class="trackpad-col">
+          <div class="trackpad-wrap">
+            <div id="trackpad" class="trackpad">
+              <div class="trackpad-label">Touch Trackpad</div>
+              <div class="trackpad-sub">1-finger move · Tap click · 2-finger scroll</div>
+            </div>
+            <div class="scroll-strip">
+              <button class="scroll-btn" onclick="scrollTv(-420)">▲</button>
+              <button class="scroll-btn" onclick="scrollTv(420)">▼</button>
+            </div>
           </div>
-          <div class="scroll-strip">
-            <button class="scroll-btn" onclick="scrollTv(-420)">▲</button>
-            <button class="scroll-btn" onclick="scrollTv(420)">▼</button>
+          <div class="speed-row">
+            <span>Cursor Speed</span>
+            <input id="speedSlider" type="range" min="1.0" max="4.0" step="0.2" value="2.4" />
+            <span id="speedVal">2.4×</span>
           </div>
         </div>
-        <div class="speed-row">
-          <span>Cursor Speed</span>
-          <input id="speedSlider" type="range" min="1.0" max="4.0" step="0.2" value="2.4" />
-          <span id="speedVal">2.4×</span>
+
+        <div class="dpad-card">
+          <div class="dpad-grid">
+            <div></div>
+            <button class="dpad-btn" onclick="sendKey('UP')">▲</button>
+            <div></div>
+            <button class="dpad-btn" onclick="sendKey('LEFT')">◀</button>
+            <button class="dpad-btn dpad-ok" onclick="sendKey('OK')">OK</button>
+            <button class="dpad-btn" onclick="sendKey('RIGHT')">▶</button>
+            <div></div>
+            <button class="dpad-btn" onclick="sendKey('DOWN')">▼</button>
+            <div></div>
+          </div>
         </div>
       </div>
 
-      <div class="dpad-card">
-        <div class="dpad-grid">
-          <div></div>
-          <button class="dpad-btn" onclick="sendKey('UP')">▲</button>
-          <div></div>
-          <button class="dpad-btn" onclick="sendKey('LEFT')">◀</button>
-          <button class="dpad-btn dpad-ok" onclick="sendKey('OK')">OK</button>
-          <button class="dpad-btn" onclick="sendKey('RIGHT')">▶</button>
-          <div></div>
-          <button class="dpad-btn" onclick="sendKey('DOWN')">▼</button>
-          <div></div>
+      <!-- Utility Bar -->
+      <div class="util-row">
+        <button class="util-btn" onclick="sendKey('BACK')">Back</button>
+        <button class="util-btn" onclick="sendAction('home')">Home</button>
+        <button class="util-btn" onclick="sendAction('reload')">Reload</button>
+        <button class="util-btn" onclick="pinCurrent()" id="pinOrShredBtn">Pin Site</button>
+        <button class="util-btn" onclick="sendAction('toggleMode')" id="modeToggleBtn">Mouse</button>
+      </div>
+
+      <!-- Type into TV Search Box -->
+      <form id="textForm" class="bar-row">
+        <input id="tvTextInput" class="url-input" type="text" placeholder="Type text into TV's active search box..." autocomplete="off" />
+        <button class="go-btn" type="submit">Type</button>
+      </form>
+    </div>
+
+    <!-- TAB 2: MEDIA (Video Controls, Live Scrubber, Cinema, Sleep Timer) -->
+    <div data-tab-panel="media" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="panel">
+        <div class="section-label">
+          <span>Video Controls</span>
+          <span id="vidStateLabel">Ready</span>
+        </div>
+        <div class="video-bar">
+          <button class="vid-btn" onclick="sendVideo('back10')">-10s</button>
+          <button class="vid-btn primary" onclick="sendVideo('toggle')" id="playBtn">Play</button>
+          <button class="vid-btn" onclick="sendVideo('fwd10')">+10s</button>
+          <button class="vid-btn" onclick="sendVideo('skipIntro')">+85s OP</button>
+          <button class="vid-btn" onclick="toggleCinema()" id="cinemaBtn">Cinema</button>
+          <button class="vid-btn" onclick="sendVideo('fullscreen')">Full</button>
+        </div>
+        <div class="scrubber-row" id="scrubberRow" style="display:none;">
+          <span id="vidCur">0:00</span>
+          <input id="vidScrub" type="range" min="0" max="100" value="0" />
+          <span id="vidDur">0:00</span>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="section-label"><span>Per-Site Zoom (Saved)</span><span id="zoomLabel">100%</span></div>
+          <div class="quad-row" id="zoomRow">
+            <button class="chip-btn" data-z="90" onclick="setZoom(90)">90%</button>
+            <button class="chip-btn" data-z="100" onclick="setZoom(100)">100%</button>
+            <button class="chip-btn" data-z="115" onclick="setZoom(115)">115%</button>
+            <button class="chip-btn" data-z="130" onclick="setZoom(130)">130%</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="section-label"><span>Sleep Timer</span></div>
+          <div class="quad-row">
+            <button class="chip-btn" onclick="setSleep(0)">Off</button>
+            <button class="chip-btn" onclick="setSleep(15)">15 min</button>
+            <button class="chip-btn" onclick="setSleep(30)">30 min</button>
+            <button class="chip-btn" onclick="setSleep(60)">60 min</button>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Utility Bar -->
-    <div class="util-row">
-      <button class="util-btn" onclick="sendKey('BACK')">Back</button>
-      <button class="util-btn" onclick="sendAction('home')">Home</button>
-      <button class="util-btn" onclick="sendAction('reload')">Reload</button>
-      <button class="util-btn" onclick="pinCurrent()" id="pinOrShredBtn">Pin Site</button>
-      <button class="util-btn" onclick="sendAction('toggleMode')" id="modeToggleBtn">Mouse</button>
-    </div>
-
-    <!-- Type into TV Search Box -->
-    <form id="textForm" class="bar-row">
-      <input id="tvTextInput" class="url-input" type="text" placeholder="Type text into TV's active search box..." autocomplete="off" />
-      <button class="go-btn" type="submit">Type</button>
-    </form>
-
-    <!-- Per-Site Zoom + Sleep Timer -->
-    <div class="two-col">
+    <!-- TAB 3: SITES (Pinned Sites with Unpin, Recent History, TV Apps, Shortcut) -->
+    <div data-tab-panel="sites" style="display:flex;flex-direction:column;gap:12px;">
       <div class="panel">
-        <div class="section-label"><span>Per-Site Zoom (Saved)</span><span id="zoomLabel">100%</span></div>
-        <div class="quad-row" id="zoomRow">
-          <button class="chip-btn" data-z="90" onclick="setZoom(90)">90%</button>
-          <button class="chip-btn" data-z="100" onclick="setZoom(100)">100%</button>
-          <button class="chip-btn" data-z="115" onclick="setZoom(115)">115%</button>
-          <button class="chip-btn" data-z="130" onclick="setZoom(130)">130%</button>
+        <div class="section-label">
+          <span>Pinned Top Sites</span>
+          <span style="cursor:pointer;color:var(--orange);" onclick="toggleEditPins()" id="editPinsBtn">Edit Pins</span>
+        </div>
+        <div id="pinsGrid" class="quick-sites"></div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="section-label"><span>TV Apps &amp; Ad-Blocker</span><span id="rulesBadge">42k rules</span></div>
+          <div class="tri-row">
+            <button class="chip-btn" onclick="openApp('aura')">aura kpd</button>
+            <button class="chip-btn" onclick="openApp('tvhome')">TV Home</button>
+            <button class="chip-btn" onclick="updateAdblock()">Update Ads</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="section-label"><span>Recently Visited</span></div>
+          <div id="histList" class="hist-list"><div style="font-size:12px;color:var(--muted);">No recent sites yet</div></div>
         </div>
       </div>
 
       <div class="panel">
-        <div class="section-label"><span>Sleep Timer</span></div>
-        <div class="quad-row">
-          <button class="chip-btn" onclick="setSleep(0)">Off</button>
-          <button class="chip-btn" onclick="setSleep(15)">15 min</button>
-          <button class="chip-btn" onclick="setSleep(30)">30 min</button>
-          <button class="chip-btn" onclick="setSleep(60)">60 min</button>
-        </div>
+        <details>
+          <summary>iPhone Tip: Setup "Share to Brave TV" Shortcut (2 Steps)</summary>
+          <div class="shortcut-steps">
+            <div>1. Open Apple <b>Shortcuts</b> → tap <b>+</b> → enable <b>Show in Share Sheet</b> (accept URLs).</div>
+            <div>2. Add action <b>Get Contents of URL</b> → set Method to <b>POST</b>, Request Body to <b>Form</b> with field <b>u</b> = <i>Shortcut Input</i>, and URL:</div>
+            <div id="shortcutUrl" class="code-line">http://192.168.100.4:3849/api/open</div>
+          </div>
+        </details>
       </div>
-    </div>
-
-    <!-- TV Apps + Ad-Blocker Updater & Recent History -->
-    <div class="two-col">
-      <div class="panel">
-        <div class="section-label"><span>TV Apps &amp; Ad-Blocker</span><span id="rulesBadge">42k rules</span></div>
-        <div class="tri-row">
-          <button class="chip-btn" onclick="openApp('aura')">aura kpd</button>
-          <button class="chip-btn" onclick="openApp('tvhome')">TV Home</button>
-          <button class="chip-btn" onclick="updateAdblock()">Update Ads</button>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="section-label"><span>Recently Visited</span></div>
-        <div id="histList" class="hist-list"><div style="font-size:12px;color:var(--muted);">No recent sites yet</div></div>
-      </div>
-    </div>
-
-    <!-- iPhone "Share to Brave TV" Apple Shortcut Guide -->
-    <div class="panel">
-      <details>
-        <summary>iPhone Tip: Setup "Share to Brave TV" Shortcut (2 Steps)</summary>
-        <div class="shortcut-steps">
-          <div>1. Open Apple <b>Shortcuts</b> → tap <b>+</b> → enable <b>Show in Share Sheet</b> (accept URLs).</div>
-          <div>2. Add action <b>Get Contents of URL</b> → set Method to <b>POST</b>, Request Body to <b>Form</b> with field <b>u</b> = <i>Shortcut Input</i>, and URL:</div>
-          <div id="shortcutUrl" class="code-line">http://192.168.100.4:3849/api/open</div>
-        </div>
-      </details>
     </div>
   </div>
+
+  <!-- 3-Tab iPhone Bottom Navigation -->
+  <nav class="mobile-nav">
+    <button class="nav-tab active" data-nav="remote" onclick="switchMobileTab('remote')">Remote</button>
+    <button class="nav-tab" data-nav="media" onclick="switchMobileTab('media')">Media</button>
+    <button class="nav-tab" data-nav="sites" onclick="switchMobileTab('sites')">Sites</button>
+  </nav>
 
 <script>
   document.getElementById('shortcutUrl').textContent = window.location.origin + '/api/open';
@@ -507,6 +605,43 @@
       post('/api/pin', { c: 'add' }).then(() => setTimeout(pollStatus, 400));
     }
   }
+  function switchMobileTab(name) {
+    document.querySelectorAll('[data-tab-panel]').forEach(p => {
+      p.classList.toggle('tab-active', p.dataset.tabPanel === name);
+    });
+    document.querySelectorAll('.nav-tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.nav === name);
+    });
+  }
+
+  function toggleEditPins() {
+    const editing = document.body.classList.toggle('edit-pins');
+    document.getElementById('editPinsBtn').textContent = editing ? 'Done' : 'Edit Pins';
+  }
+
+  function removePin(url) {
+    post('/api/pin', { c: 'remove', u: url }).then(() => setTimeout(pollStatus, 350));
+  }
+
+  function startVoiceSearch() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const btn = document.getElementById('micBtn');
+    if (!SR) {
+      document.getElementById('urlInput').focus();
+      return;
+    }
+    const rec = new SR();
+    rec.lang = 'en-US';
+    btn.classList.add('listening');
+    rec.onresult = (ev) => {
+      const spoken = ev.results[0][0].transcript;
+      if (spoken) openUrl(spoken);
+    };
+    rec.onend = () => btn.classList.remove('listening');
+    rec.onerror = () => btn.classList.remove('listening');
+    rec.start();
+  }
+
   function setSleep(m) { post('/api/sleep', { m }).then(() => setTimeout(pollStatus, 300)); }
 
   // Video Scrubber
@@ -686,7 +821,8 @@
           const chip = document.createElement('div');
           chip.className = 'tab-chip' + (t.active ? ' active' : '') + (t.priv ? ' priv' : '');
           const lbl = document.createElement('span');
-          lbl.textContent = (t.priv ? '[Private] ' : '') + (t.title || 'Tab').slice(0, 16);
+          const prefix = (t.playing ? '▶ ' : '') + (t.priv ? '[Private] ' : '');
+          lbl.textContent = prefix + (t.title || 'Tab').slice(0, 16);
           lbl.onclick = () => tabCmd('switch', t.index);
           chip.appendChild(lbl);
           if ((data.tabs || []).length > 1) {
@@ -709,15 +845,23 @@
           tabsBar.appendChild(addP);
         }
 
-        // Pinned Sites
+        // Pinned Sites (with Unpin support)
         const pinsGrid = document.getElementById('pinsGrid');
         pinsGrid.innerHTML = '';
         (data.pins || []).forEach(p => {
+          const wrap = document.createElement('div');
+          wrap.className = 'site-wrap';
           const b = document.createElement('button');
           b.className = 'site-btn';
           b.textContent = p.title;
           b.onclick = () => openUrl(p.url);
-          pinsGrid.appendChild(b);
+          const del = document.createElement('button');
+          del.className = 'site-del';
+          del.textContent = '×';
+          del.onclick = (ev) => { ev.stopPropagation(); removePin(p.url); };
+          wrap.appendChild(b);
+          wrap.appendChild(del);
+          pinsGrid.appendChild(wrap);
         });
 
         // History
