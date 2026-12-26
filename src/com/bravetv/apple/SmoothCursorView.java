@@ -30,7 +30,7 @@ public class SmoothCursorView extends View {
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    private WebView targetWebView;
+    private View targetView;
     private float density = 2.0f;
     private float cursorX = 960f;
     private float cursorY = 540f;
@@ -137,8 +137,8 @@ public class SmoothCursorView extends View {
         setFocusable(false);
     }
 
-    public void attachWebView(WebView webView) {
-        this.targetWebView = webView;
+    public void attachTargetView(View view) {
+        this.targetView = view;
     }
 
     public void setCursorEnabled(boolean on) {
@@ -203,7 +203,7 @@ public class SmoothCursorView extends View {
 
     /** Real mouse wheel scroll (works on outer page AND nested scrollable panels) */
     public void scrollByWheel(float dyPixels) {
-        if (targetWebView == null) return;
+        if (targetView == null) return;
         // Negative AXIS_VSCROLL scrolls down; scale ~64px per wheel tick
         float vScroll = -dyPixels / (64f * density);
         dispatchMouseEvent(MotionEvent.ACTION_SCROLL, 0, vScroll, false);
@@ -300,7 +300,7 @@ public class SmoothCursorView extends View {
      * 4. ACTION_UP (touch path, SOURCE_MOUSE, 0)
      */
     private void performMouseClick() {
-        if (targetWebView == null) return;
+        if (targetView == null) return;
         cursorVisible = true;
         clicked = true;
         invalidate();
@@ -322,7 +322,7 @@ public class SmoothCursorView extends View {
     }
 
     private void dispatchMouseEventWithDownTime(long downTime, int action, int buttonState, float vScroll, boolean touchPath) {
-        if (targetWebView == null) return;
+        if (targetView == null) return;
         long eventTime = SystemClock.uptimeMillis();
 
         MotionEvent.PointerProperties prop = new MotionEvent.PointerProperties();
@@ -356,9 +356,9 @@ public class SmoothCursorView extends View {
         );
         try {
             if (touchPath) {
-                targetWebView.dispatchTouchEvent(ev);
+                targetView.dispatchTouchEvent(ev);
             } else {
-                targetWebView.dispatchGenericMotionEvent(ev);
+                targetView.dispatchGenericMotionEvent(ev);
             }
         } finally {
             ev.recycle();

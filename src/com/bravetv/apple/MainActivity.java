@@ -322,13 +322,19 @@ public class MainActivity extends Activity {
                 }
                 customVideoView = view;
                 customViewCallback = callback;
-                cursorView.setCursorEnabled(false);
                 setControlBarVisible(false);
-                rootLayout.addView(customVideoView, new FrameLayout.LayoutParams(
+                // Insert fullscreen video BELOW cursorView so the auto-hiding cursor works ON TOP of fullscreen controls!
+                int cursorIdx = rootLayout.indexOfChild(cursorView);
+                rootLayout.addView(customVideoView, Math.max(0, cursorIdx), new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 ));
+                cursorView.attachTargetView(customVideoView);
+                cursorView.setCursorEnabled(true);
+                cursorView.bringToFront();
+                toastPill.bringToFront();
                 hideSystemUi();
+                showToast("Fullscreen · Hold Arrows or iPhone Trackpad · BACK to exit");
             }
 
             @Override
@@ -341,8 +347,9 @@ public class MainActivity extends Activity {
                     customViewCallback = null;
                 }
                 TabEntry cur = activeTab();
-                if (cur != null && !cur.onPortal && !cur.youtubeTvMode) {
-                    cursorView.setCursorEnabled(true);
+                if (cur != null) {
+                    cursorView.attachTargetView(cur.webView);
+                    cursorView.setCursorEnabled(!cur.onPortal && !cur.youtubeTvMode);
                 }
                 hideSystemUi();
             }
@@ -379,7 +386,7 @@ public class MainActivity extends Activity {
             t.webView.setVisibility(active ? View.VISIBLE : View.GONE);
             if (active) {
                 t.webView.onResume();
-                cursorView.attachWebView(t.webView);
+                cursorView.attachTargetView(customVideoView != null ? customVideoView : t.webView);
                 cursorView.setCursorEnabled(!t.onPortal && !t.youtubeTvMode);
                 t.webView.requestFocus();
                 if (t.onPortal) {
@@ -807,6 +814,11 @@ public class MainActivity extends Activity {
     }
 
     private void executeVideoCommand(String cmd) {
+        if ("fullscreen".equals(cmd) && customVideoView != null) {
+            TabEntry cur = activeTab();
+            if (cur != null) cur.webView.getWebChromeClient().onHideCustomView();
+            return;
+        }
         WebView wv = activeWebView();
         if (wv == null) return;
         String js = "(function(){"
@@ -816,7 +828,7 @@ public class MainActivity extends Activity {
             + "  for(var i=0;i<ifs.length;i++){ try{ var iv=findVid(ifs[i].contentDocument); if(iv) return iv; }catch(e){} }"
             + "  return null;"
             + "}"
-            + "var v=findVid(document); if(!v) return;"
+            + "var v=findVid(document); if(!v) return 'NO_VID';"
             + "var c='" + cmd + "';"
             + "if(c==='toggle'){ if(v.paused) v.play(); else v.pause(); }"
             + "else if(c==='pause'){ v.pause(); }"
@@ -825,8 +837,33 @@ public class MainActivity extends Activity {
             + "else if(c==='skipIntro'){ v.currentTime=Math.min(v.duration||99999, v.currentTime+85); }"
             + "else if(c==='mute'){ v.muted=!v.muted; }"
             + "else if(c==='fullscreen'){ if(document.fullscreenElement){ document.exitFullscreen(); } else if(v.requestFullscreen){ v.requestFullscreen(); } else if(v.webkitEnterFullscreen){ v.webkitEnterFullscreen(); } }"
+            + "return 'OK';"
             + "})();";
-        wv.evaluateJavascript(js, null);
+        wv.evaluateJavascript(js, res -> {
+            if (res != null && res.contains("NO_VID")) {
+                // Cross-origin player fallback (e.g. kwik.cx on AnimePahe): dispatch real HTML5 player keyboard shortcuts!
+                View target = (customVideoView != null) ? customVideoView : wv;
+                if ("toggle".equals(cmd) || "pause".equals(cmd)) {
+                    sendHardwareKey(target, KeyEvent.KEYCODE_SPACE);
+                } else if ("back10".equals(cmd)) {
+                    sendHardwareKey(target, KeyEvent.KEYCODE_DPAD_LEFT);
+                } else if ("fwd10".equals(cmd)) {
+                    sendHardwareKey(target, KeyEvent.KEYCODE_DPAD_RIGHT);
+                } else if ("skipIntro".equals(cmd)) {
+                    for (int i = 0; i < 8; i++) sendHardwareKey(target, KeyEvent.KEYCODE_DPAD_RIGHT);
+                } else if ("mute".equals(cmd)) {
+                    sendHardwareKey(target, KeyEvent.KEYCODE_M);
+                } else if ("fullscreen".equals(cmd)) {
+                    sendHardwareKey(target, KeyEvent.KEYCODE_F);
+                }
+            }
+        });
+    }
+
+    private void sendHardwareKey(View target, int keyCode) {
+        if (target == null) return;
+        target.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+        target.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
     }
 
     private void hideSystemUi() {
@@ -1087,7 +1124,12 @@ public class MainActivity extends Activity {
             }
         }
 
-        if (!onPortal && cursorView.isCursorEnabled()) {
+        if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && action == KeyEvent.ACTION_DOWN) {
+            executeVideoCommand("toggle");
+            return true;
+        }
+
+        if ((!onPortal || customVideoView != null) && cursorView.isCursorEnabled()) {
             if (cursorView.handleKeyEvent(event)) {
                 return true;
             }
