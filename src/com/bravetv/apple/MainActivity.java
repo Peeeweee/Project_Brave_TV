@@ -387,7 +387,9 @@ public class MainActivity extends Activity {
             if (active) {
                 t.webView.onResume();
                 cursorView.attachTargetView(customVideoView != null ? customVideoView : t.webView);
+                cursorView.setPrivateTheme(t.isPrivate);
                 cursorView.setCursorEnabled(!t.onPortal && !t.youtubeTvMode);
+                applyToolbarTheme(t.isPrivate);
                 t.webView.requestFocus();
                 if (t.onPortal) {
                     t.webView.evaluateJavascript("if(window.refreshStatus) window.refreshStatus();", null);
@@ -439,6 +441,9 @@ public class MainActivity extends Activity {
             || input.matches("^[a-zA-Z0-9-]+(\\.[a-zA-Z]{2,})+.*");
         if (looksLikeUrl) {
             url = (input.startsWith("http://") || input.startsWith("https://")) ? input : ("https://" + input);
+        } else if (tab.isPrivate) {
+            // Private Mode perk: search privately via DuckDuckGo instead of Google
+            url = "https://duckduckgo.com/?q=" + Uri.encode(input);
         } else {
             url = "https://www.google.com/search?q=" + Uri.encode(input);
         }
@@ -481,6 +486,7 @@ public class MainActivity extends Activity {
                     obj.put("rules", AdBlocker.getRuleCount());
                     obj.put("cursor", cursorView != null && cursorView.isCursorEnabled());
                     obj.put("portal", cur == null || cur.onPortal);
+                    obj.put("isPrivate", cur != null && cur.isPrivate);
                     obj.put("currentUrl", cur != null ? cur.url : "");
                     obj.put("currentTitle", cur != null ? cur.title : "Home");
                     obj.put("zoom", cur != null ? cur.zoomPercent : 100);
@@ -766,12 +772,38 @@ public class MainActivity extends Activity {
                         createNewTab(PORTAL_URL, true, false);
                     } else if ("newPrivate".equals(cmd)) {
                         createNewTab(PORTAL_URL, true, true);
-                        showToast("Private Tab Opened");
+                        showToast("Private Tab · DuckDuckGo + Zero History");
                     } else if ("switch".equals(cmd)) {
                         switchToTab(index);
                     } else if ("close".equals(cmd)) {
                         closeTab(index);
                     }
+                });
+            }
+
+            @Override
+            public void onRemoteShred() {
+                runOnUiThread(() -> {
+                    for (int i = tabs.size() - 1; i >= 0; i--) {
+                        if (tabs.get(i).isPrivate) {
+                            TabEntry p = tabs.get(i);
+                            p.webView.clearCache(true);
+                            p.webView.clearHistory();
+                            if (tabs.size() > 1) {
+                                tabs.remove(i);
+                                webContainer.removeView(p.webView);
+                                p.webView.destroy();
+                            } else {
+                                p.isPrivate = false;
+                                openPortalInTab(p);
+                            }
+                        }
+                    }
+                    CookieManager.getInstance().removeSessionCookies(null);
+                    CookieManager.getInstance().flush();
+                    if (activeTabIndex >= tabs.size()) activeTabIndex = Math.max(0, tabs.size() - 1);
+                    switchToTab(activeTabIndex);
+                    showToast("Private Data Shredded & Closed");
                 });
             }
 
@@ -995,16 +1027,37 @@ public class MainActivity extends Activity {
     }
 
     private void applyBarBtnStyle(TextView btn, boolean focused) {
+        TabEntry cur = activeTab();
+        boolean priv = (cur != null && cur.isPrivate);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(8));
         if (focused) {
-            bg.setColor(Color.parseColor("#FB542B"));
+            bg.setColor(Color.parseColor(priv ? "#9B7BFF" : "#FB542B"));
             bg.setStroke(dp(2), Color.WHITE);
         } else {
-            bg.setColor(Color.parseColor("#272A34"));
-            bg.setStroke(dp(1), Color.parseColor("#2E313D"));
+            bg.setColor(Color.parseColor(priv ? "#2A2240" : "#272A34"));
+            bg.setStroke(dp(1), Color.parseColor(priv ? "#3D335B" : "#2E313D"));
         }
         btn.setBackground(bg);
+    }
+
+    private void applyToolbarTheme(boolean priv) {
+        if (controlBar == null) return;
+        GradientDrawable barBg = new GradientDrawable();
+        barBg.setColor(Color.parseColor(priv ? "#211B33" : "#1E2027"));
+        barBg.setCornerRadius(dp(12));
+        barBg.setStroke(dp(1), Color.parseColor(priv ? "#352C4F" : "#2E313D"));
+        controlBar.setBackground(barBg);
+        if (shieldPill != null) {
+            shieldPill.setTextColor(Color.parseColor(priv ? "#9B7BFF" : "#FB542B"));
+        }
+        if (toastPill != null) {
+            GradientDrawable tbg = new GradientDrawable();
+            tbg.setColor(Color.parseColor(priv ? "#211B33" : "#1E2027"));
+            tbg.setCornerRadius(dp(10));
+            tbg.setStroke(dp(1), Color.parseColor(priv ? "#9B7BFF" : "#FB542B"));
+            toastPill.setBackground(tbg);
+        }
     }
 
     private void buildToastPill() {
@@ -1211,6 +1264,12 @@ public class MainActivity extends Activity {
         public String getRemoteUrl() {
             String ip = (remoteServer != null) ? remoteServer.getLocalIpAddress() : "192.168.100.4";
             return "http://" + ip + ":" + TvRemoteServer.PORT;
+        }
+
+        @JavascriptInterface
+        public boolean isPrivateTab() {
+            TabEntry cur = activeTab();
+            return cur != null && cur.isPrivate;
         }
 
         @JavascriptInterface

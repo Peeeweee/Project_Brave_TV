@@ -24,6 +24,16 @@
     --radius-lg: 14px;
   }
 
+  /* Official Brave Private Mode Palette (matte, zero glow slop) */
+  body.private-mode {
+    --bg: #171324;
+    --surface: #211B33;
+    --surface-active: #2C2444;
+    --border: #352C4F;
+    --muted: #A99FC7;
+    --orange: #9B7BFF;
+  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
 
   html, body {
@@ -298,7 +308,10 @@
     <header class="header">
       <div class="brand">
         <img src="/icon.png" alt="Brave" />
-        <span class="brand-title">Brave Remote</span>
+        <span id="brandTitle" class="brand-title">Brave Remote</span>
+        <svg id="privMask" width="18" height="18" viewBox="0 0 24 24" fill="#9B7BFF" style="display:none;">
+          <path d="M12 4C6.5 4 2 7 2 11.5c0 3 2.2 5.5 5.3 5.5 2 0 3.4-.9 4.7-2.4 1.3 1.5 2.7 2.4 4.7 2.4 3.1 0 5.3-2.5 5.3-5.5C22 7 17.5 4 12 4zm-4.5 9.2c-1.4 0-2.5-.9-2.5-2s1.1-2 2.5-2 2.5.9 2.5 2-1.1 2-2.5 2zm9 0c-1.4 0-2.5-.9-2.5-2s1.1-2 2.5-2 2.5.9 2.5 2-1.1 2-2.5 2z"/>
+        </svg>
       </div>
       <div class="status">
         <span><span id="shieldsNum" class="shields-num">0</span> blocked</span>
@@ -391,7 +404,7 @@
       <button class="util-btn" onclick="sendKey('BACK')">Back</button>
       <button class="util-btn" onclick="sendAction('home')">Home</button>
       <button class="util-btn" onclick="sendAction('reload')">Reload</button>
-      <button class="util-btn" onclick="pinCurrent()">Pin Site</button>
+      <button class="util-btn" onclick="pinCurrent()" id="pinOrShredBtn">Pin Site</button>
       <button class="util-btn" onclick="sendAction('toggleMode')" id="modeToggleBtn">Mouse</button>
     </div>
 
@@ -487,7 +500,13 @@
   function openApp(t) { post('/api/app', { t }); }
   function updateAdblock() { post('/api/update-adblock', {}); }
   function tabCmd(c, i) { post('/api/tab', { c, i: i ?? -1 }).then(() => setTimeout(pollStatus, 350)); }
-  function pinCurrent() { post('/api/pin', { c: 'add' }).then(() => setTimeout(pollStatus, 400)); }
+  function pinCurrent() {
+    if (document.body.classList.contains('private-mode')) {
+      post('/api/shred', {}).then(() => setTimeout(pollStatus, 400));
+    } else {
+      post('/api/pin', { c: 'add' }).then(() => setTimeout(pollStatus, 400));
+    }
+  }
   function setSleep(m) { post('/api/sleep', { m }).then(() => setTimeout(pollStatus, 300)); }
 
   // Video Scrubber
@@ -618,6 +637,16 @@
         document.getElementById('modeToggleBtn').textContent = data.cursor ? 'Mouse' : 'D-Pad';
         document.getElementById('sleepBadge').textContent = data.sleepMins > 0 ? ('Sleep ' + data.sleepMins + 'm') : '';
         document.getElementById('rulesBadge').textContent = (data.rules || 42000).toLocaleString() + ' rules';
+
+        // Sync Brave Private Mode theme across Phone/Laptop UI
+        const isPriv = !!data.isPrivate;
+        document.body.classList.toggle('private-mode', isPriv);
+        document.getElementById('brandTitle').textContent = isPriv ? 'Brave Private' : 'Brave Remote';
+        document.getElementById('privMask').style.display = isPriv ? 'block' : 'none';
+        document.getElementById('urlInput').placeholder = isPriv
+          ? 'Search DuckDuckGo privately or paste URL...'
+          : 'Search Google or paste URL for TV...';
+        document.getElementById('pinOrShredBtn').textContent = isPriv ? 'Shred' : 'Pin Site';
 
         // Volume
         if (typeof data.volPct === 'number') {

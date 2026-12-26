@@ -46,6 +46,7 @@ public class TvRemoteServer {
         void onRemoteApp(String target);
         void onRemoteUpdateAdblock();
         void onRemoteTab(String cmd, int index);
+        void onRemoteShred();
         void onRemotePin(String cmd, String url, String title);
         void onRemoteSleep(int minutes);
     }
@@ -202,6 +203,8 @@ public class TvRemoteServer {
             } else if ("/api/tab".equals(path)) {
                 int idx = Math.round(parseFloat(params.get("i"), -1f));
                 listener.onRemoteTab(params.getOrDefault("c", ""), idx);
+            } else if ("/api/shred".equals(path)) {
+                listener.onRemoteShred();
             } else if ("/api/pin".equals(path)) {
                 listener.onRemotePin(params.getOrDefault("c", "add"), params.getOrDefault("u", ""), params.getOrDefault("t", ""));
             } else if ("/api/sleep".equals(path)) {

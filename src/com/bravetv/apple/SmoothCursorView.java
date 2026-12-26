@@ -39,6 +39,7 @@ public class SmoothCursorView extends View {
     private boolean enabled = false;
     private boolean cursorVisible = false;
     private boolean clicked = false;
+    private boolean privateTheme = false;
 
     private boolean holdUp = false;
     private boolean holdDown = false;
@@ -139,6 +140,12 @@ public class SmoothCursorView extends View {
 
     public void attachTargetView(View view) {
         this.targetView = view;
+    }
+
+    public void setPrivateTheme(boolean isPrivate) {
+        this.privateTheme = isPrivate;
+        ringPaint.setColor(isPrivate ? Color.argb(250, 155, 123, 255) : Color.argb(250, 251, 84, 43));
+        invalidate();
     }
 
     public void setCursorEnabled(boolean on) {
@@ -380,7 +387,8 @@ public class SmoothCursorView extends View {
         if (!enabled || !cursorVisible) return;
 
         float r = clicked ? (radiusPx * 0.78f) : radiusPx;
-        fillPaint.setColor(clicked ? Color.argb(240, 251, 84, 43) : Color.argb(195, 255, 255, 255));
+        int clickColor = privateTheme ? Color.argb(240, 155, 123, 255) : Color.argb(240, 251, 84, 43);
+        fillPaint.setColor(clicked ? clickColor : Color.argb(195, 255, 255, 255));
 
         canvas.drawCircle(cursorX, cursorY, r + (1.2f * density), shadowPaint);
         canvas.drawCircle(cursorX, cursorY, r, fillPaint);
