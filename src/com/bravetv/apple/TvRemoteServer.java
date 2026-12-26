@@ -35,9 +35,13 @@ public class TvRemoteServer {
         void onRemoteCursorMove(float dx, float dy);
         void onRemoteTap();
         void onRemoteScroll(int dy);
-        void onRemoteOpenUrl(String urlOrQuery);
+        void onRemoteOpenUrl(String urlOrQuery, boolean newTab);
         void onRemoteText(String text);
         void onRemoteAction(String action);
+        void onRemoteVideo(String cmd);
+        void onRemoteTab(String cmd, int index);
+        void onRemotePin(String cmd, String url, String title);
+        void onRemoteSleep(int minutes);
     }
 
     private final Context context;
@@ -169,11 +173,22 @@ public class TvRemoteServer {
                 int dy = Math.round(parseFloat(params.get("dy"), 0f));
                 listener.onRemoteScroll(dy);
             } else if ("/api/open".equals(path)) {
-                listener.onRemoteOpenUrl(params.getOrDefault("u", ""));
+                boolean newTab = "1".equals(params.get("newTab")) || "true".equals(params.get("newTab"));
+                listener.onRemoteOpenUrl(params.getOrDefault("u", ""), newTab);
             } else if ("/api/text".equals(path)) {
                 listener.onRemoteText(params.getOrDefault("t", ""));
             } else if ("/api/action".equals(path)) {
                 listener.onRemoteAction(params.getOrDefault("a", ""));
+            } else if ("/api/video".equals(path)) {
+                listener.onRemoteVideo(params.getOrDefault("c", ""));
+            } else if ("/api/tab".equals(path)) {
+                int idx = Math.round(parseFloat(params.get("i"), -1f));
+                listener.onRemoteTab(params.getOrDefault("c", ""), idx);
+            } else if ("/api/pin".equals(path)) {
+                listener.onRemotePin(params.getOrDefault("c", "add"), params.getOrDefault("u", ""), params.getOrDefault("t", ""));
+            } else if ("/api/sleep".equals(path)) {
+                int mins = Math.round(parseFloat(params.get("m"), 0f));
+                listener.onRemoteSleep(mins);
             } else {
                 sendResponse(out, "404 Not Found", "text/plain", "Not Found".getBytes(StandardCharsets.UTF_8));
                 return;

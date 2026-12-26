@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -14,6 +17,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -25,50 +29,75 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private static final String PORTAL_URL = "file:///android_asset/portal.html";
+    private static final int MAX_TABS = 4;
 
-    // Modern YouTube TV User-Agent (avoids deprecation banner & unlocks full 1080p TV UI)
     private static final String UA_TV =
         "Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0 Safari/605.1.15";
 
-    // macOS Desktop User-Agent -> Spotify, Crunchyroll, Google load clean Mac desktop layouts!
     private static final String UA_MAC_DESKTOP =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
 
-    private String spatialNavJs = "";
-    private String tvReactiveJs = "";
-    private boolean backLongPressed = false;
-    private TvRemoteServer remoteServer;
+    private static class TabEntry {
+        WebView webView;
+        boolean onPortal = true;
+        boolean youtubeTvMode = false;
+        String title = "Home";
+        String url = PORTAL_URL;
+    }
+
+    private final List<TabEntry> tabs = new ArrayList<>();
+    private int activeTabIndex = 0;
 
     private FrameLayout rootLayout;
-    private WebView webView;
+    private FrameLayout webContainer;
     private SmoothCursorView cursorView;
+    private BookmarksStore bookmarksStore;
+    private TvRemoteServer remoteServer;
 
-    // Fullscreen HTML5 video container
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customViewCallback;
 
-    // Sleek Apple macOS Floating Control Bar (shown ONLY on MENU press)
     private LinearLayout controlBar;
     private EditText urlInput;
     private TextView shieldPill;
     private TextView modeBtn;
+    private TextView tabBtn;
     private TextView toastPill;
     private boolean barVisible = false;
 
-    private boolean isOnPortal = true;
-    private boolean isYouTubeTvMode = false;
+    private String spatialNavJs = "";
+    private String tvReactiveJs = "";
+    private boolean backLongPressed = false;
     private float density = 2.0f;
+
+    // Sleep Timer
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private long sleepEndTimeMs = 0L;
+    private final Runnable sleepRunnable = () -> {
+        sleepEndTimeMs = 0L;
+        executeVideoCommand("pause");
+        showToast("Sleep Timer finished — closing Brave");
+        handler.postDelayed(this::finish, 1200);
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         density = getResources().getDisplayMetrics().density;
+
+        AdBlocker.init(this);
+        bookmarksStore = new BookmarksStore(this);
         spatialNavJs = loadAssetText("spatial_nav.js");
         tvReactiveJs = loadAssetText("tv_reactive.js");
 
@@ -76,16 +105,64 @@ public class MainActivity extends Activity {
         hideSystemUi();
 
         rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.parseColor("#090B10"));
+        rootLayout.setBackgroundColor(Color.parseColor("#141519"));
 
-        // 1. Native Fullscreen Chromium 159 WebView
-        webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#090B10"));
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webContainer = new FrameLayout(this);
+        rootLayout.addView(webContainer, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ));
 
-        WebSettings s = webView.getSettings();
+        cursorView = new SmoothCursorView(this);
+        rootLayout.addView(cursorView, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        buildBraveControlBar();
+        buildToastPill();
+        setContentView(rootLayout);
+
+        createNewTab(PORTAL_URL, true);
+        startRemoteServer();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        handler.removeCallbacks(sleepRunnable);
+        if (remoteServer != null) remoteServer.stop();
+        for (TabEntry tab : tabs) {
+            if (tab.webView != null) tab.webView.destroy();
+        }
+    }
+
+    private TabEntry activeTab() {
+        if (tabs.isEmpty()) return null;
+        if (activeTabIndex < 0 || activeTabIndex >= tabs.size()) activeTabIndex = 0;
+        return tabs.get(activeTabIndex);
+    }
+
+    private WebView activeWebView() {
+        TabEntry t = activeTab();
+        return t != null ? t.webView : null;
+    }
+
+    private TabEntry createNewTab(String initialUrl, boolean switchToIt) {
+        if (tabs.size() >= MAX_TABS) {
+            // Recycle oldest non-active tab to protect 2GB TV RAM
+            int victim = (activeTabIndex == 0) ? 1 : 0;
+            closeTab(victim);
+        }
+
+        TabEntry entry = new TabEntry();
+        WebView wv = new WebView(this);
+        wv.setBackgroundColor(Color.parseColor("#141519"));
+        wv.setFocusable(true);
+        wv.setFocusableInTouchMode(true);
+        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+
+        WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
@@ -101,11 +178,11 @@ public class MainActivity extends Activity {
         s.setUserAgentString(UA_MAC_DESKTOP);
 
         CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
 
-        webView.addJavascriptInterface(new BraveTVBridge(), "BraveTVBridge");
+        wv.addJavascriptInterface(new BraveTVBridge(), "BraveTVBridge");
 
-        webView.setWebViewClient(new WebViewClient() {
+        wv.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (request != null && request.getUrl() != null) {
@@ -120,58 +197,61 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (request == null || request.getUrl() == null) return false;
-                String url = request.getUrl().toString();
-                if (AdBlocker.isAdUrl(url)) return true; // Block ad popups
-                return false;
+                return AdBlocker.isAdUrl(request.getUrl().toString());
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (url == null) return;
+                entry.url = url;
+                String pageTitle = view.getTitle();
                 if (url.startsWith("file:///android_asset/portal.html")) {
-                    isOnPortal = true;
-                    isYouTubeTvMode = false;
-                    cursorView.setCursorEnabled(false);
+                    entry.onPortal = true;
+                    entry.youtubeTvMode = false;
+                    entry.title = "Home";
+                    if (entry == activeTab()) {
+                        cursorView.setCursorEnabled(false);
+                        view.evaluateJavascript("if(window.refreshStatus) window.refreshStatus();", null);
+                    }
                 } else {
-                    isOnPortal = false;
-                    // Inject lightweight cosmetic ad-blocker & YouTube auto-skip
+                    entry.onPortal = false;
+                    entry.title = (pageTitle != null && !pageTitle.trim().isEmpty()) ? pageTitle.trim() : extractShortHost(url);
+                    bookmarksStore.recordVisit(entry.title, url);
                     view.evaluateJavascript(AdBlocker.getCosmeticAdBlockJs(), null);
-                    if (isYouTubeTvMode) {
-                        // Force 1920x1080 exact centered viewport for YouTube TV (zero crop/cutoff!)
+                    if (entry.youtubeTvMode) {
                         view.evaluateJavascript(
                             "(function(){var vp=document.querySelector('meta[name=\"viewport\"]');if(!vp){vp=document.createElement('meta');vp.name='viewport';(document.head||document.documentElement).appendChild(vp);}vp.content='width=1920,initial-scale=1.0';document.documentElement.style.overflow='hidden';})();",
                             null
                         );
-                    } else if (!cursorView.isCursorEnabled()) {
-                        // Only inject spatial navigation when user explicitly switches to D-Pad Snap Mode
-                        // (avoids DOM scanning lag on heavy streaming sites like animepahe.ch!)
+                    } else if (entry == activeTab() && !cursorView.isCursorEnabled()) {
                         if (!spatialNavJs.isEmpty()) view.evaluateJavascript(spatialNavJs, null);
                         if (!tvReactiveJs.isEmpty()) view.evaluateJavascript(tvReactiveJs, null);
                     }
-                    updateShieldCounter();
-                    if (urlInput != null && !urlInput.hasFocus()) {
-                        urlInput.setText(url);
+                    if (entry == activeTab()) {
+                        updateToolbarBadges();
+                        if (urlInput != null && !urlInput.hasFocus()) {
+                            urlInput.setText(url);
+                        }
                     }
                 }
             }
         });
 
-        webView.setWebChromeClient(new WebChromeClient() {
+        wv.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
-                // Block popups & popunder ad windows on streaming sites (e.g. animepahe)
                 return false;
             }
 
             @Override
-            public boolean onJsAlert(WebView view, String url, String message, android.webkit.JsResult result) {
+            public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
                 if (result != null) result.cancel();
                 return true;
             }
 
             @Override
-            public boolean onJsConfirm(WebView view, String url, String message, android.webkit.JsResult result) {
+            public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
                 if (result != null) result.cancel();
                 return true;
             }
@@ -202,50 +282,159 @@ public class MainActivity extends Activity {
                     customViewCallback.onCustomViewHidden();
                     customViewCallback = null;
                 }
-                if (!isOnPortal && !isYouTubeTvMode) {
+                TabEntry cur = activeTab();
+                if (cur != null && !cur.onPortal && !cur.youtubeTvMode) {
                     cursorView.setCursorEnabled(true);
                 }
                 hideSystemUi();
             }
         });
 
-        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+        entry.webView = wv;
+        tabs.add(entry);
+        webContainer.addView(wv, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // 2. Native 60fps Hold-to-Glide iPadOS Cursor Overlay
-        cursorView = new SmoothCursorView(this);
-        cursorView.attachWebView(webView);
-        rootLayout.addView(cursorView, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ));
+        if (switchToIt) {
+            switchToTab(tabs.size() - 1);
+        } else {
+            wv.setVisibility(View.GONE);
+        }
 
-        // 3. Apple macOS Floating Control Bar (Hidden until MENU is pressed)
-        buildMacControlBar();
-
-        // 4. Auto-fading Liquid Glass Toast Pill
-        buildToastPill();
-
-        setContentView(rootLayout);
-        startRemoteServer();
-        openPortal();
+        if (PORTAL_URL.equals(initialUrl)) {
+            openPortalInTab(entry);
+        } else {
+            navigateInTab(entry, initialUrl);
+        }
+        updateToolbarBadges();
+        return entry;
     }
 
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (remoteServer != null) remoteServer.stop();
+    private void switchToTab(int index) {
+        if (index < 0 || index >= tabs.size()) return;
+        activeTabIndex = index;
+        for (int i = 0; i < tabs.size(); i++) {
+            TabEntry t = tabs.get(i);
+            boolean active = (i == activeTabIndex);
+            t.webView.setVisibility(active ? View.VISIBLE : View.GONE);
+            if (active) {
+                t.webView.onResume();
+                cursorView.attachWebView(t.webView);
+                cursorView.setCursorEnabled(!t.onPortal && !t.youtubeTvMode);
+                t.webView.requestFocus();
+                if (t.onPortal) {
+                    t.webView.evaluateJavascript("if(window.refreshStatus) window.refreshStatus();", null);
+                }
+            } else {
+                t.webView.onPause();
+            }
+        }
+        updateToolbarBadges();
+    }
+
+    private void closeTab(int index) {
+        if (index < 0 || index >= tabs.size()) return;
+        if (tabs.size() == 1) {
+            openPortalInTab(tabs.get(0));
+            return;
+        }
+        TabEntry removed = tabs.remove(index);
+        webContainer.removeView(removed.webView);
+        removed.webView.destroy();
+        if (activeTabIndex >= tabs.size()) activeTabIndex = tabs.size() - 1;
+        switchToTab(activeTabIndex);
+    }
+
+    private void openPortalInTab(TabEntry tab) {
+        if (tab == null) return;
+        tab.onPortal = true;
+        tab.youtubeTvMode = false;
+        tab.title = "Home";
+        tab.url = PORTAL_URL;
+        setControlBarVisible(false);
+        if (tab == activeTab()) cursorView.setCursorEnabled(false);
+        tab.webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
+        tab.webView.setInitialScale(0);
+        tab.webView.loadUrl(PORTAL_URL);
+        tab.webView.requestFocus();
+    }
+
+    private void navigateInTab(TabEntry tab, String raw) {
+        if (tab == null || raw == null || raw.trim().isEmpty()) return;
+        String input = raw.trim();
+        String url;
+        boolean looksLikeUrl = input.startsWith("http://") || input.startsWith("https://")
+            || input.matches("^[a-zA-Z0-9-]+(\\.[a-zA-Z]{2,})+.*");
+        if (looksLikeUrl) {
+            url = (input.startsWith("http://") || input.startsWith("https://")) ? input : ("https://" + input);
+        } else {
+            url = "https://www.google.com/search?q=" + Uri.encode(input);
+        }
+
+        tab.onPortal = false;
+        tab.url = url;
+        setControlBarVisible(false);
+
+        if (url.contains("youtube.com/tv")) {
+            tab.youtubeTvMode = true;
+            tab.webView.getSettings().setUserAgentString(UA_TV);
+            tab.webView.setInitialScale(Math.round(100f / density));
+            if (tab == activeTab()) cursorView.setCursorEnabled(false);
+            tab.webView.loadUrl(url);
+            showToast("YouTube TV · Native Arrows & OK");
+        } else {
+            tab.youtubeTvMode = false;
+            tab.webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
+            tab.webView.setInitialScale(Math.round(140f / density));
+            if (tab == activeTab()) {
+                cursorView.setCursorEnabled(true);
+                cursorView.centerCursor();
+            }
+            tab.webView.loadUrl(url);
+            showToast("Mouse Mode · Hold Arrows or Use iPhone Trackpad");
+        }
+        tab.webView.requestFocus();
     }
 
     private void startRemoteServer() {
         remoteServer = new TvRemoteServer(this, new TvRemoteServer.Listener() {
             @Override
             public String getStatusJson() {
-                return "{\"blocked\":" + AdBlocker.getBlockedCount()
-                    + ",\"cursor\":" + (cursorView != null && cursorView.isCursorEnabled())
-                    + ",\"portal\":" + isOnPortal + "}";
+                try {
+                    JSONObject obj = new JSONObject();
+                    TabEntry cur = activeTab();
+                    obj.put("blocked", AdBlocker.getBlockedCount());
+                    obj.put("rules", AdBlocker.getRuleCount());
+                    obj.put("cursor", cursorView != null && cursorView.isCursorEnabled());
+                    obj.put("portal", cur == null || cur.onPortal);
+                    obj.put("currentUrl", cur != null ? cur.url : "");
+                    obj.put("currentTitle", cur != null ? cur.title : "Home");
+                    int sleepLeft = 0;
+                    if (sleepEndTimeMs > System.currentTimeMillis()) {
+                        sleepLeft = (int) Math.ceil((sleepEndTimeMs - System.currentTimeMillis()) / 60000.0);
+                    }
+                    obj.put("sleepMins", sleepLeft);
+                    obj.put("activeTab", activeTabIndex);
+
+                    JSONArray tabArr = new JSONArray();
+                    for (int i = 0; i < tabs.size(); i++) {
+                        TabEntry t = tabs.get(i);
+                        JSONObject to = new JSONObject();
+                        to.put("index", i);
+                        to.put("title", t.title);
+                        to.put("url", t.url);
+                        to.put("active", i == activeTabIndex);
+                        tabArr.put(to);
+                    }
+                    obj.put("tabs", tabArr);
+                    obj.put("pins", new JSONArray(bookmarksStore.getPinsJson()));
+                    obj.put("history", new JSONArray(bookmarksStore.getHistoryJson()));
+                    return obj.toString();
+                } catch (Exception e) {
+                    return "{\"blocked\":" + AdBlocker.getBlockedCount() + "}";
+                }
             }
 
             @Override
@@ -287,14 +476,21 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onRemoteOpenUrl(String urlOrQuery) {
-                runOnUiThread(() -> navigateSmart(urlOrQuery));
+            public void onRemoteOpenUrl(String urlOrQuery, boolean newTab) {
+                runOnUiThread(() -> {
+                    if (newTab) {
+                        createNewTab(urlOrQuery, true);
+                    } else {
+                        navigateInTab(activeTab(), urlOrQuery);
+                    }
+                });
             }
 
             @Override
             public void onRemoteText(String text) {
                 runOnUiThread(() -> {
-                    if (webView == null || text == null) return;
+                    WebView wv = activeWebView();
+                    if (wv == null || text == null) return;
                     String escaped = text.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "");
                     String js = "(function(){"
                         + "var el=document.activeElement;"
@@ -310,7 +506,7 @@ public class MainActivity extends Activity {
                         + "  el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,which:13,bubbles:true}));"
                         + "}"
                         + "})();";
-                    webView.evaluateJavascript(js, null);
+                    wv.evaluateJavascript(js, null);
                 });
             }
 
@@ -318,18 +514,95 @@ public class MainActivity extends Activity {
             public void onRemoteAction(String action) {
                 runOnUiThread(() -> {
                     if ("home".equals(action)) {
-                        openPortal();
+                        openPortalInTab(activeTab());
                     } else if ("reload".equals(action)) {
-                        if (webView != null) webView.reload();
+                        WebView wv = activeWebView();
+                        if (wv != null) wv.reload();
                     } else if ("toggleMode".equals(action)) {
                         boolean next = !cursorView.isCursorEnabled();
                         cursorView.setCursorEnabled(next);
-                        showToast(next ? "Trackpad / Cursor Mode ON" : "TV Spatial D-Pad ON");
+                        showToast(next ? "Mouse / Trackpad Mode ON" : "TV Spatial D-Pad ON");
+                    }
+                });
+            }
+
+            @Override
+            public void onRemoteVideo(String cmd) {
+                runOnUiThread(() -> executeVideoCommand(cmd));
+            }
+
+            @Override
+            public void onRemoteTab(String cmd, int index) {
+                runOnUiThread(() -> {
+                    if ("new".equals(cmd)) {
+                        createNewTab(PORTAL_URL, true);
+                    } else if ("switch".equals(cmd)) {
+                        switchToTab(index);
+                    } else if ("close".equals(cmd)) {
+                        closeTab(index);
+                    }
+                });
+            }
+
+            @Override
+            public void onRemotePin(String cmd, String url, String title) {
+                runOnUiThread(() -> {
+                    TabEntry cur = activeTab();
+                    if ("remove".equals(cmd)) {
+                        bookmarksStore.removePin(url);
+                        showToast("Removed pin");
+                    } else {
+                        String u = (url != null && !url.isEmpty()) ? url : (cur != null ? cur.url : "");
+                        String t = (title != null && !title.isEmpty()) ? title : (cur != null ? cur.title : "");
+                        if (bookmarksStore.addPin(t, u)) {
+                            showToast("Pinned " + t + " to Top Sites");
+                        }
+                    }
+                    if (cur != null && cur.onPortal) {
+                        cur.webView.evaluateJavascript("if(window.refreshStatus) window.refreshStatus();", null);
+                    }
+                });
+            }
+
+            @Override
+            public void onRemoteSleep(int minutes) {
+                runOnUiThread(() -> {
+                    handler.removeCallbacks(sleepRunnable);
+                    if (minutes <= 0) {
+                        sleepEndTimeMs = 0L;
+                        showToast("Sleep Timer cancelled");
+                    } else {
+                        sleepEndTimeMs = System.currentTimeMillis() + (minutes * 60_000L);
+                        handler.postDelayed(sleepRunnable, minutes * 60_000L);
+                        showToast("Sleep Timer: " + minutes + " min");
                     }
                 });
             }
         });
         remoteServer.start();
+    }
+
+    private void executeVideoCommand(String cmd) {
+        WebView wv = activeWebView();
+        if (wv == null) return;
+        String js = "(function(){"
+            + "function findVid(doc){"
+            + "  var v=doc.querySelector('video'); if(v) return v;"
+            + "  var ifs=doc.querySelectorAll('iframe');"
+            + "  for(var i=0;i<ifs.length;i++){ try{ var iv=findVid(ifs[i].contentDocument); if(iv) return iv; }catch(e){} }"
+            + "  return null;"
+            + "}"
+            + "var v=findVid(document); if(!v) return;"
+            + "var c='" + cmd + "';"
+            + "if(c==='toggle'){ if(v.paused) v.play(); else v.pause(); }"
+            + "else if(c==='pause'){ v.pause(); }"
+            + "else if(c==='back10'){ v.currentTime=Math.max(0, v.currentTime-10); }"
+            + "else if(c==='fwd10'){ v.currentTime=Math.min(v.duration||99999, v.currentTime+10); }"
+            + "else if(c==='skipIntro'){ v.currentTime=Math.min(v.duration||99999, v.currentTime+85); }"
+            + "else if(c==='mute'){ v.muted=!v.muted; }"
+            + "else if(c==='fullscreen'){ if(document.fullscreenElement){ document.exitFullscreen(); } else if(v.requestFullscreen){ v.requestFullscreen(); } else if(v.webkitEnterFullscreen){ v.webkitEnterFullscreen(); } }"
+            + "})();";
+        wv.evaluateJavascript(js, null);
     }
 
     private void hideSystemUi() {
@@ -340,13 +613,11 @@ public class MainActivity extends Activity {
         );
     }
 
-    private void buildMacControlBar() {
+    private void buildBraveControlBar() {
         controlBar = new LinearLayout(this);
         controlBar.setOrientation(LinearLayout.HORIZONTAL);
         controlBar.setGravity(Gravity.CENTER_VERTICAL);
-        int padH = dp(14);
-        int padV = dp(8);
-        controlBar.setPadding(padH, padV, padH, padV);
+        controlBar.setPadding(dp(14), dp(8), dp(14), dp(8));
 
         GradientDrawable barBg = new GradientDrawable();
         barBg.setColor(Color.parseColor("#1E2027"));
@@ -354,26 +625,25 @@ public class MainActivity extends Activity {
         barBg.setStroke(dp(1), Color.parseColor("#2E313D"));
         controlBar.setBackground(barBg);
 
-        controlBar.addView(makeBarButton("Home", v -> {
-            setControlBarVisible(false);
-            openPortal();
-        }));
+        controlBar.addView(makeBarButton("Home", v -> openPortalInTab(activeTab())));
         controlBar.addView(makeBarButton("Back", v -> {
             setControlBarVisible(false);
-            if (webView.canGoBack()) webView.goBack();
+            WebView wv = activeWebView();
+            if (wv != null && wv.canGoBack()) wv.goBack();
         }));
         controlBar.addView(makeBarButton("Reload", v -> {
             setControlBarVisible(false);
-            webView.reload();
+            WebView wv = activeWebView();
+            if (wv != null) wv.reload();
         }));
 
         urlInput = new EditText(this);
         urlInput.setSingleLine(true);
-        urlInput.setHint("Search Google or enter URL...");
-        urlInput.setHintTextColor(Color.argb(130, 235, 240, 250));
+        urlInput.setHint("Search or enter URL...");
+        urlInput.setHintTextColor(Color.parseColor("#9AA0AE"));
         urlInput.setTextColor(Color.WHITE);
         urlInput.setTextSize(13f);
-        urlInput.setPadding(dp(14), dp(7), dp(14), dp(7));
+        urlInput.setPadding(dp(12), dp(7), dp(12), dp(7));
         urlInput.setImeOptions(EditorInfo.IME_ACTION_GO);
         GradientDrawable inputBg = new GradientDrawable();
         inputBg.setColor(Color.parseColor("#141519"));
@@ -384,38 +654,55 @@ public class MainActivity extends Activity {
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH
                 || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                 hideKeyboard();
-                setControlBarVisible(false);
-                navigateSmart(urlInput.getText().toString());
+                navigateInTab(activeTab(), urlInput.getText().toString());
                 return true;
             }
             return false;
         });
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        inputLp.setMargins(dp(8), 0, dp(8), 0);
+        inputLp.setMargins(dp(6), 0, dp(6), 0);
         controlBar.addView(urlInput, inputLp);
 
-        modeBtn = makeBarButton("TV D-Pad: ON", v -> {
+        controlBar.addView(makeBarButton("Pin", v -> {
+            TabEntry cur = activeTab();
+            if (cur != null && !cur.onPortal && bookmarksStore.addPin(cur.title, cur.url)) {
+                showToast("Pinned " + cur.title + " to Top Sites");
+            }
+            setControlBarVisible(false);
+        }));
+
+        tabBtn = makeBarButton("Tab 1/1", v -> {
+            if (tabs.size() > 1) {
+                switchToTab((activeTabIndex + 1) % tabs.size());
+                showToast("Tab " + (activeTabIndex + 1) + "/" + tabs.size() + ": " + activeTab().title);
+            } else {
+                createNewTab(PORTAL_URL, true);
+            }
+            setControlBarVisible(false);
+        });
+        controlBar.addView(tabBtn);
+
+        modeBtn = makeBarButton("Mouse", v -> {
             boolean next = !cursorView.isCursorEnabled();
             cursorView.setCursorEnabled(next);
-            modeBtn.setText(next ? "Glide Cursor" : "TV D-Pad: ON");
             setControlBarVisible(false);
-            showToast(next ? "60fps Glide Cursor ON · Hold Arrows" : "TV Spatial D-Pad ON · Snap Cards with Arrows");
+            showToast(next ? "Mouse / Trackpad Mode ON" : "TV Spatial D-Pad ON");
         });
         controlBar.addView(modeBtn);
 
         shieldPill = new TextView(this);
-        shieldPill.setText("Shields: 0");
+        shieldPill.setText("0 blocked");
         shieldPill.setTextColor(Color.parseColor("#FB542B"));
         shieldPill.setTextSize(11.5f);
         shieldPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        shieldPill.setPadding(dp(12), dp(6), dp(12), dp(6));
+        shieldPill.setPadding(dp(10), dp(6), dp(10), dp(6));
         GradientDrawable shieldBg = new GradientDrawable();
         shieldBg.setColor(Color.parseColor("#141519"));
         shieldBg.setCornerRadius(dp(8));
         shieldBg.setStroke(dp(1), Color.parseColor("#2E313D"));
         shieldPill.setBackground(shieldBg);
         LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        spLp.setMargins(dp(6), 0, 0, 0);
+        spLp.setMargins(dp(4), 0, 0, 0);
         controlBar.addView(shieldPill, spLp);
 
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
@@ -423,7 +710,7 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP | Gravity.CENTER_HORIZONTAL
         );
-        barLp.setMargins(dp(36), dp(18), dp(36), 0);
+        barLp.setMargins(dp(32), dp(16), dp(32), 0);
         controlBar.setVisibility(View.GONE);
         rootLayout.addView(controlBar, barLp);
     }
@@ -432,21 +719,16 @@ public class MainActivity extends Activity {
         TextView btn = new TextView(this);
         btn.setText(label);
         btn.setTextColor(Color.WHITE);
-        btn.setTextSize(12.5f);
+        btn.setTextSize(12f);
         btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        btn.setPadding(dp(13), dp(7), dp(13), dp(7));
+        btn.setPadding(dp(11), dp(7), dp(11), dp(7));
         btn.setFocusable(true);
         btn.setFocusableInTouchMode(false);
         btn.setOnClickListener(listener);
-
         applyBarBtnStyle(btn, false);
         btn.setOnFocusChangeListener((v, hasFocus) -> applyBarBtnStyle(btn, hasFocus));
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        lp.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(3), 0, dp(3), 0);
         btn.setLayoutParams(lp);
         return btn;
     }
@@ -469,11 +751,11 @@ public class MainActivity extends Activity {
         toastPill.setTextColor(Color.WHITE);
         toastPill.setTextSize(12.5f);
         toastPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        toastPill.setPadding(dp(18), dp(9), dp(18), dp(9));
+        toastPill.setPadding(dp(16), dp(8), dp(16), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(225, 20, 24, 32));
-        bg.setCornerRadius(dp(22));
-        bg.setStroke(dp(1), Color.argb(65, 255, 255, 255));
+        bg.setColor(Color.parseColor("#1E2027"));
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), Color.parseColor("#FB542B"));
         toastPill.setBackground(bg);
         toastPill.setVisibility(View.GONE);
 
@@ -492,13 +774,15 @@ public class MainActivity extends Activity {
         toastPill.removeCallbacks(hideToastRunnable);
         toastPill.setText(text);
         toastPill.setVisibility(View.VISIBLE);
-        toastPill.postDelayed(hideToastRunnable, 2600);
+        toastPill.postDelayed(hideToastRunnable, 2400);
     }
 
-    private void updateShieldCounter() {
+    private void updateToolbarBadges() {
         runOnUiThread(() -> {
-            if (shieldPill != null) {
-                shieldPill.setText("Shields: " + AdBlocker.getBlockedCount());
+            if (shieldPill != null) shieldPill.setText(AdBlocker.getBlockedCount() + " blocked");
+            if (tabBtn != null) tabBtn.setText("Tab " + (activeTabIndex + 1) + "/" + tabs.size());
+            if (modeBtn != null && cursorView != null) {
+                modeBtn.setText(cursorView.isCursorEnabled() ? "Mouse" : "D-Pad");
             }
         });
     }
@@ -508,12 +792,12 @@ public class MainActivity extends Activity {
         controlBar.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
             cursorView.clearHolds();
-            updateShieldCounter();
-            modeBtn.setText(cursorView.isCursorEnabled() ? "Glide Cursor" : "TV D-Pad: ON");
+            updateToolbarBadges();
             controlBar.getChildAt(0).requestFocus();
         } else {
             hideKeyboard();
-            webView.requestFocus();
+            WebView wv = activeWebView();
+            if (wv != null) wv.requestFocus();
         }
     }
 
@@ -524,62 +808,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void openPortal() {
-        isOnPortal = true;
-        isYouTubeTvMode = false;
-        setControlBarVisible(false);
-        cursorView.setCursorEnabled(false);
-        webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
-        webView.setInitialScale(0);
-        webView.loadUrl(PORTAL_URL);
-        webView.requestFocus();
-    }
-
-    private void navigateSmart(String raw) {
-        if (raw == null || raw.trim().isEmpty()) return;
-        String input = raw.trim();
-        String url;
-        boolean looksLikeUrl = input.startsWith("http://") || input.startsWith("https://")
-            || input.matches("^[a-zA-Z0-9-]+(\\.[a-zA-Z]{2,})+.*");
-        if (looksLikeUrl) {
-            url = (input.startsWith("http://") || input.startsWith("https://")) ? input : ("https://" + input);
-        } else {
-            url = "https://www.google.com/search?q=" + android.net.Uri.encode(input);
-        }
-
-        isOnPortal = false;
-        setControlBarVisible(false);
-
-        // YouTube -> Native 1080p Centered YouTube TV UI (D-Pad native, NO cursor needed!)
-        if (url.contains("youtube.com/tv")) {
-            isYouTubeTvMode = true;
-            webView.getSettings().setUserAgentString(UA_TV);
-            // 1920px physical / (2.0 density * 0.50 scale) = exact 1920x1080 centered viewport!
-            webView.setInitialScale(Math.round(100f / density));
-            cursorView.setCursorEnabled(false);
-            webView.loadUrl(url);
-            showToast("YouTube TV · Native Arrows & OK · Hold BACK for Bar");
-        } else {
-            // Desktop & Streaming sites (Spotify, Crunchyroll, AnimePahe, Google):
-            // Centered ~1366px Mac Desktop + TV Bro-grade 60fps MouseEmulator (real :hover, real clicks, zero DOM lag!)
-            isYouTubeTvMode = false;
-            webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
-            webView.setInitialScale(Math.round(140f / density));
-            cursorView.setCursorEnabled(true);
-            cursorView.centerCursor();
-            webView.loadUrl(url);
-            showToast("Mouse Mode · Hold Arrows or Use iPhone Trackpad");
-        }
-        webView.requestFocus();
-    }
-
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
         int action = event.getAction();
+        TabEntry cur = activeTab();
+        boolean onPortal = (cur == null || cur.onPortal);
 
-        // INFO, GUIDE, BOOKMARK, or MENU toggles the Apple macOS Floating Control Bar when browsing
-        if (!isOnPortal && (code == KeyEvent.KEYCODE_INFO || code == KeyEvent.KEYCODE_GUIDE
+        if (!onPortal && (code == KeyEvent.KEYCODE_INFO || code == KeyEvent.KEYCODE_GUIDE
             || code == KeyEvent.KEYCODE_BOOKMARK || code == KeyEvent.KEYCODE_MENU)) {
             if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 setControlBarVisible(!barVisible);
@@ -587,7 +823,6 @@ public class MainActivity extends Activity {
             return true;
         }
 
-        // If macOS Control Bar is open, let native D-pad navigate the bar cleanly
         if (barVisible) {
             if (code == KeyEvent.KEYCODE_BACK && action == KeyEvent.ACTION_UP) {
                 setControlBarVisible(false);
@@ -597,10 +832,9 @@ public class MainActivity extends Activity {
             return super.dispatchKeyEvent(event);
         }
 
-        // Handle BACK: Quick press = Go Back / Portal; Long-Press BACK = Open Apple Control Bar!
         if (code == KeyEvent.KEYCODE_BACK) {
             if (action == KeyEvent.ACTION_DOWN) {
-                if (!isOnPortal && event.getRepeatCount() == 4) {
+                if (!onPortal && event.getRepeatCount() == 4) {
                     backLongPressed = true;
                     setControlBarVisible(true);
                 }
@@ -610,33 +844,40 @@ public class MainActivity extends Activity {
                     backLongPressed = false;
                     return true;
                 }
-                if (customVideoView != null) {
-                    webView.getWebChromeClient().onHideCustomView();
+                if (customVideoView != null && cur != null) {
+                    cur.webView.getWebChromeClient().onHideCustomView();
                     return true;
                 }
-                if (isOnPortal) {
-                    webView.evaluateJavascript("if(window.handleBack) window.handleBack();", value -> {
+                if (onPortal && cur != null) {
+                    cur.webView.evaluateJavascript("if(window.handleBack) window.handleBack();", value -> {
                         if ("\"exit\"".equals(value)) finish();
                     });
                     return true;
                 }
-                if (webView.canGoBack() && !PORTAL_URL.equals(webView.getUrl())) {
-                    webView.goBack();
+                if (cur != null && cur.webView.canGoBack() && !PORTAL_URL.equals(cur.webView.getUrl())) {
+                    cur.webView.goBack();
                 } else {
-                    openPortal();
+                    openPortalInTab(cur);
                 }
                 return true;
             }
         }
 
-        // Route D-pad / OK to our 60fps Hold-to-Glide cursor when active on desktop sites
-        if (!isOnPortal && cursorView.isCursorEnabled()) {
+        if (!onPortal && cursorView.isCursorEnabled()) {
             if (cursorView.handleKeyEvent(event)) {
                 return true;
             }
         }
 
         return super.dispatchKeyEvent(event);
+    }
+
+    private String extractShortHost(String url) {
+        try {
+            String h = Uri.parse(url).getHost();
+            if (h != null) return h.startsWith("www.") ? h.substring(4) : h;
+        } catch (Exception ignored) {}
+        return "Site";
     }
 
     private int dp(int v) {
@@ -647,9 +888,7 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         try (BufferedReader br = new BufferedReader(new InputStreamReader(getAssets().open(filename), StandardCharsets.UTF_8))) {
             String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line).append('\n');
-            }
+            while ((line = br.readLine()) != null) sb.append(line).append('\n');
         } catch (Exception ignored) {}
         return sb.toString();
     }
@@ -657,12 +896,27 @@ public class MainActivity extends Activity {
     public class BraveTVBridge {
         @JavascriptInterface
         public void openUrl(String url) {
-            runOnUiThread(() -> navigateSmart(url));
+            runOnUiThread(() -> navigateInTab(activeTab(), url));
         }
 
         @JavascriptInterface
         public int getBlockedCount() {
             return AdBlocker.getBlockedCount();
+        }
+
+        @JavascriptInterface
+        public int getRuleCount() {
+            return AdBlocker.getRuleCount();
+        }
+
+        @JavascriptInterface
+        public String getPinsJson() {
+            return bookmarksStore.getPinsJson();
+        }
+
+        @JavascriptInterface
+        public String getHistoryJson() {
+            return bookmarksStore.getHistoryJson();
         }
 
         @JavascriptInterface
