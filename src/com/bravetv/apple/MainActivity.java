@@ -1,9 +1,12 @@
 package com.bravetv.apple;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -52,6 +55,9 @@ public class MainActivity extends Activity {
         WebView webView;
         boolean onPortal = true;
         boolean youtubeTvMode = false;
+        boolean isPrivate = false;
+        boolean cinemaMode = false;
+        int zoomPercent = 100;
         String title = "Home";
         String url = PORTAL_URL;
     }
@@ -81,6 +87,45 @@ public class MainActivity extends Activity {
     private boolean backLongPressed = false;
     private float density = 2.0f;
 
+    // Live Video Scrubber Telemetry (polled lightly every 2s when on a webpage)
+    private volatile float liveVideoTime = 0f;
+    private volatile float liveVideoDuration = 0f;
+    private volatile boolean liveVideoPaused = true;
+    private volatile boolean liveHasVideo = false;
+    private AudioManager audioManager;
+
+    private final Runnable videoPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            TabEntry cur = activeTab();
+            if (cur != null && !cur.onPortal && cur.webView != null) {
+                String js = "(function(){"
+                    + "function fv(d){var v=d.querySelector('video');if(v&&isFinite(v.duration)&&v.duration>0)return v;"
+                    + "var ifs=d.querySelectorAll('iframe');for(var i=0;i<ifs.length;i++){try{var iv=fv(ifs[i].contentDocument);if(iv)return iv;}catch(e){}}return null;}"
+                    + "var v=fv(document);if(!v)return '0|0|1|0';"
+                    + "return Math.floor(v.currentTime)+'|'+Math.floor(v.duration)+'|'+(v.paused?1:0)+'|1';})();";
+                cur.webView.evaluateJavascript(js, val -> {
+                    if (val == null) return;
+                    String clean = val.replace("\"", "");
+                    String[] p = clean.split("\\|");
+                    if (p.length == 4) {
+                        try {
+                            liveVideoTime = Float.parseFloat(p[0]);
+                            liveVideoDuration = Float.parseFloat(p[1]);
+                            liveVideoPaused = "1".equals(p[2]);
+                            liveHasVideo = "1".equals(p[3]);
+                        } catch (Exception ignored) {}
+                    }
+                });
+            } else {
+                liveHasVideo = false;
+                liveVideoTime = 0f;
+                liveVideoDuration = 0f;
+            }
+            handler.postDelayed(this, 2000);
+        }
+    };
+
     // Sleep Timer
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long sleepEndTimeMs = 0L;
@@ -98,6 +143,7 @@ public class MainActivity extends Activity {
 
         AdBlocker.init(this);
         bookmarksStore = new BookmarksStore(this);
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         spatialNavJs = loadAssetText("spatial_nav.js");
         tvReactiveJs = loadAssetText("tv_reactive.js");
 
@@ -123,14 +169,16 @@ public class MainActivity extends Activity {
         buildToastPill();
         setContentView(rootLayout);
 
-        createNewTab(PORTAL_URL, true);
+        createNewTab(PORTAL_URL, true, false);
         startRemoteServer();
+        handler.postDelayed(videoPollRunnable, 2000);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         handler.removeCallbacks(sleepRunnable);
+        handler.removeCallbacks(videoPollRunnable);
         if (remoteServer != null) remoteServer.stop();
         for (TabEntry tab : tabs) {
             if (tab.webView != null) tab.webView.destroy();
@@ -148,14 +196,14 @@ public class MainActivity extends Activity {
         return t != null ? t.webView : null;
     }
 
-    private TabEntry createNewTab(String initialUrl, boolean switchToIt) {
+    private TabEntry createNewTab(String initialUrl, boolean switchToIt, boolean isPrivate) {
         if (tabs.size() >= MAX_TABS) {
-            // Recycle oldest non-active tab to protect 2GB TV RAM
             int victim = (activeTabIndex == 0) ? 1 : 0;
             closeTab(victim);
         }
 
         TabEntry entry = new TabEntry();
+        entry.isPrivate = isPrivate;
         WebView wv = new WebView(this);
         wv.setBackgroundColor(Color.parseColor("#141519"));
         wv.setFocusable(true);
@@ -176,6 +224,10 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUserAgentString(UA_MAC_DESKTOP);
+        if (isPrivate) {
+            s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            s.setSaveFormData(false);
+        }
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
@@ -217,8 +269,13 @@ public class MainActivity extends Activity {
                 } else {
                     entry.onPortal = false;
                     entry.title = (pageTitle != null && !pageTitle.trim().isEmpty()) ? pageTitle.trim() : extractShortHost(url);
-                    bookmarksStore.recordVisit(entry.title, url);
+                    if (!entry.isPrivate) {
+                        bookmarksStore.recordVisit(entry.title, url);
+                    }
                     view.evaluateJavascript(AdBlocker.getCosmeticAdBlockJs(), null);
+                    if (!entry.youtubeTvMode) {
+                        applyZoomToWebView(entry, entry.zoomPercent);
+                    }
                     if (entry.youtubeTvMode) {
                         view.evaluateJavascript(
                             "(function(){var vp=document.querySelector('meta[name=\"viewport\"]');if(!vp){vp=document.createElement('meta');vp.name='viewport';(document.head||document.documentElement).appendChild(vp);}vp.content='width=1920,initial-scale=1.0';document.documentElement.style.overflow='hidden';})();",
@@ -341,6 +398,11 @@ public class MainActivity extends Activity {
             return;
         }
         TabEntry removed = tabs.remove(index);
+        if (removed.isPrivate) {
+            removed.webView.clearCache(true);
+            removed.webView.clearHistory();
+            CookieManager.getInstance().removeSessionCookies(null);
+        }
         webContainer.removeView(removed.webView);
         removed.webView.destroy();
         if (activeTabIndex >= tabs.size()) activeTabIndex = tabs.size() - 1;
@@ -386,6 +448,8 @@ public class MainActivity extends Activity {
             showToast("YouTube TV · Native Arrows & OK");
         } else {
             tab.youtubeTvMode = false;
+            tab.cinemaMode = false;
+            tab.zoomPercent = bookmarksStore.getZoomForUrl(url, 100);
             tab.webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
             tab.webView.setInitialScale(Math.round(140f / density));
             if (tab == activeTab()) {
@@ -393,7 +457,7 @@ public class MainActivity extends Activity {
                 cursorView.centerCursor();
             }
             tab.webView.loadUrl(url);
-            showToast("Mouse Mode · Hold Arrows or Use iPhone Trackpad");
+            showToast(tab.isPrivate ? "Private Tab · History & Cookies Off" : "Mouse Mode · Hold Arrows or Use iPhone Trackpad");
         }
         tab.webView.requestFocus();
     }
@@ -411,6 +475,18 @@ public class MainActivity extends Activity {
                     obj.put("portal", cur == null || cur.onPortal);
                     obj.put("currentUrl", cur != null ? cur.url : "");
                     obj.put("currentTitle", cur != null ? cur.title : "Home");
+                    obj.put("zoom", cur != null ? cur.zoomPercent : 100);
+                    obj.put("cinema", cur != null && cur.cinemaMode);
+                    obj.put("hasVideo", liveHasVideo);
+                    obj.put("videoTime", Math.round(liveVideoTime));
+                    obj.put("videoDuration", Math.round(liveVideoDuration));
+                    obj.put("videoPaused", liveVideoPaused);
+                    if (audioManager != null) {
+                        int maxVol = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                        int curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+                        obj.put("volPct", Math.round((curVol * 100f) / maxVol));
+                        obj.put("volMuted", audioManager.isStreamMute(AudioManager.STREAM_MUSIC));
+                    }
                     int sleepLeft = 0;
                     if (sleepEndTimeMs > System.currentTimeMillis()) {
                         sleepLeft = (int) Math.ceil((sleepEndTimeMs - System.currentTimeMillis()) / 60000.0);
@@ -426,6 +502,7 @@ public class MainActivity extends Activity {
                         to.put("title", t.title);
                         to.put("url", t.url);
                         to.put("active", i == activeTabIndex);
+                        to.put("priv", t.isPrivate);
                         tabArr.put(to);
                     }
                     obj.put("tabs", tabArr);
@@ -479,7 +556,7 @@ public class MainActivity extends Activity {
             public void onRemoteOpenUrl(String urlOrQuery, boolean newTab) {
                 runOnUiThread(() -> {
                     if (newTab) {
-                        createNewTab(urlOrQuery, true);
+                        createNewTab(urlOrQuery, true, false);
                     } else {
                         navigateInTab(activeTab(), urlOrQuery);
                     }
@@ -532,10 +609,105 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onRemoteSeek(float seconds) {
+                runOnUiThread(() -> {
+                    WebView wv = activeWebView();
+                    if (wv == null) return;
+                    String js = "(function(){"
+                        + "function fv(d){var v=d.querySelector('video');if(v)return v;var ifs=d.querySelectorAll('iframe');"
+                        + "for(var i=0;i<ifs.length;i++){try{var iv=fv(ifs[i].contentDocument);if(iv)return iv;}catch(e){}}return null;}"
+                        + "var v=fv(document);if(v){v.currentTime=" + seconds + ";}"
+                        + "})();";
+                    wv.evaluateJavascript(js, null);
+                    liveVideoTime = seconds;
+                });
+            }
+
+            @Override
+            public void onRemoteVolume(String cmd) {
+                runOnUiThread(() -> {
+                    if (audioManager == null) return;
+                    if ("up".equals(cmd)) {
+                        audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+                    } else if ("down".equals(cmd)) {
+                        audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                    } else if ("mute".equals(cmd)) {
+                        audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+                    }
+                });
+            }
+
+            @Override
+            public void onRemoteZoom(int percent) {
+                runOnUiThread(() -> {
+                    TabEntry cur = activeTab();
+                    if (cur == null || cur.onPortal) return;
+                    int clamped = Math.max(80, Math.min(150, percent));
+                    cur.zoomPercent = clamped;
+                    bookmarksStore.setZoomForUrl(cur.url, clamped);
+                    applyZoomToWebView(cur, clamped);
+                    showToast("Site Zoom: " + clamped + "% (Saved)");
+                });
+            }
+
+            @Override
+            public void onRemoteCinema() {
+                runOnUiThread(() -> {
+                    TabEntry cur = activeTab();
+                    if (cur == null || cur.onPortal) return;
+                    cur.cinemaMode = !cur.cinemaMode;
+                    applyCinemaMode(cur, cur.cinemaMode);
+                    showToast(cur.cinemaMode ? "Cinema Mode ON" : "Cinema Mode OFF");
+                });
+            }
+
+            @Override
+            public void onRemoteApp(String target) {
+                runOnUiThread(() -> {
+                    if ("aura".equals(target)) {
+                        try {
+                            Intent intent = getPackageManager().getLaunchIntentForPackage("com.aura.tv");
+                            if (intent != null) {
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(intent);
+                            } else {
+                                showToast("aura kpd not found on TV");
+                            }
+                        } catch (Exception e) {
+                            showToast("Unable to open aura kpd");
+                        }
+                    } else if ("tvhome".equals(target)) {
+                        Intent home = new Intent(Intent.ACTION_MAIN);
+                        home.addCategory(Intent.CATEGORY_HOME);
+                        home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(home);
+                    }
+                });
+            }
+
+            @Override
+            public void onRemoteUpdateAdblock() {
+                runOnUiThread(() -> showToast("Updating Ad-Blocker from GitHub…"));
+                new Thread(() -> {
+                    int count = AdBlocker.updateFromGitHub(MainActivity.this);
+                    runOnUiThread(() -> {
+                        if (count > 0) {
+                            showToast("Ad-Blocker Updated: " + AdBlocker.getRuleCount() + " domains");
+                        } else {
+                            showToast("Blocklist update failed (check Wi-Fi)");
+                        }
+                    });
+                }).start();
+            }
+
+            @Override
             public void onRemoteTab(String cmd, int index) {
                 runOnUiThread(() -> {
                     if ("new".equals(cmd)) {
-                        createNewTab(PORTAL_URL, true);
+                        createNewTab(PORTAL_URL, true, false);
+                    } else if ("newPrivate".equals(cmd)) {
+                        createNewTab(PORTAL_URL, true, true);
+                        showToast("Private Tab Opened");
                     } else if ("switch".equals(cmd)) {
                         switchToTab(index);
                     } else if ("close".equals(cmd)) {
@@ -676,7 +848,7 @@ public class MainActivity extends Activity {
                 switchToTab((activeTabIndex + 1) % tabs.size());
                 showToast("Tab " + (activeTabIndex + 1) + "/" + tabs.size() + ": " + activeTab().title);
             } else {
-                createNewTab(PORTAL_URL, true);
+                createNewTab(PORTAL_URL, true, false);
             }
             setControlBarVisible(false);
         });
@@ -870,6 +1042,24 @@ public class MainActivity extends Activity {
         }
 
         return super.dispatchKeyEvent(event);
+    }
+
+    private void applyZoomToWebView(TabEntry entry, int percent) {
+        if (entry == null || entry.webView == null) return;
+        entry.webView.getSettings().setTextZoom(percent);
+    }
+
+    private void applyCinemaMode(TabEntry entry, boolean enable) {
+        if (entry == null || entry.webView == null) return;
+        String js = enable
+            ? "(function(){"
+              + "if(document.getElementById('btv-cinema-css')) return;"
+              + "var st=document.createElement('style'); st.id='btv-cinema-css';"
+              + "st.textContent='html,body{background:#000!important;overflow:hidden!important;} header,nav,footer,aside,.sidebar,.comments,#comments,.ad,.navbar{display:none!important;} video,iframe[src*=\"kwik\"],iframe[src*=\"embed\"],iframe[src*=\"player\"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;z-index:2147483640!important;background:#000!important;}';"
+              + "(document.head||document.documentElement).appendChild(st);"
+              + "})();"
+            : "(function(){var el=document.getElementById('btv-cinema-css'); if(el) el.remove();})();";
+        entry.webView.evaluateJavascript(js, null);
     }
 
     private String extractShortHost(String url) {

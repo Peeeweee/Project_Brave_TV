@@ -39,6 +39,12 @@ public class TvRemoteServer {
         void onRemoteText(String text);
         void onRemoteAction(String action);
         void onRemoteVideo(String cmd);
+        void onRemoteSeek(float seconds);
+        void onRemoteVolume(String cmd);
+        void onRemoteZoom(int percent);
+        void onRemoteCinema();
+        void onRemoteApp(String target);
+        void onRemoteUpdateAdblock();
         void onRemoteTab(String cmd, int index);
         void onRemotePin(String cmd, String url, String title);
         void onRemoteSleep(int minutes);
@@ -181,6 +187,18 @@ public class TvRemoteServer {
                 listener.onRemoteAction(params.getOrDefault("a", ""));
             } else if ("/api/video".equals(path)) {
                 listener.onRemoteVideo(params.getOrDefault("c", ""));
+            } else if ("/api/seek".equals(path)) {
+                listener.onRemoteSeek(parseFloat(params.get("s"), 0f));
+            } else if ("/api/volume".equals(path)) {
+                listener.onRemoteVolume(params.getOrDefault("c", ""));
+            } else if ("/api/zoom".equals(path)) {
+                listener.onRemoteZoom(Math.round(parseFloat(params.get("z"), 100f)));
+            } else if ("/api/cinema".equals(path)) {
+                listener.onRemoteCinema();
+            } else if ("/api/app".equals(path)) {
+                listener.onRemoteApp(params.getOrDefault("t", ""));
+            } else if ("/api/update-adblock".equals(path)) {
+                listener.onRemoteUpdateAdblock();
             } else if ("/api/tab".equals(path)) {
                 int idx = Math.round(parseFloat(params.get("i"), -1f));
                 listener.onRemoteTab(params.getOrDefault("c", ""), idx);
