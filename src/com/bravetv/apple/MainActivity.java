@@ -52,6 +52,11 @@ public class MainActivity extends Activity {
     private static final String UA_MAC_DESKTOP =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
 
+    // Clean Firefox Desktop UA for OAuth pages (accounts.google.com, Spotify login)
+    // Avoids Chromium Sec-CH-UA "Android WebView" mismatch that triggers "browser may not be secure"
+    private static final String UA_AUTH_FIREFOX =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0";
+
     private static class TabEntry {
         WebView webView;
         boolean onPortal = true;
@@ -223,8 +228,8 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
-        s.setSupportMultipleWindows(false);
-        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUserAgentString(UA_MAC_DESKTOP);
         if (isPrivate) {
@@ -252,7 +257,19 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (request == null || request.getUrl() == null) return false;
-                return AdBlocker.isAdUrl(request.getUrl().toString());
+                String url = request.getUrl().toString();
+                if (AdBlocker.isAdUrl(url)) return true;
+                // Automatically switch to clean Firefox Auth UA on Google/OAuth login pages
+                if (isAuthUrl(url)) {
+                    if (!UA_AUTH_FIREFOX.equals(view.getSettings().getUserAgentString())) {
+                        view.getSettings().setUserAgentString(UA_AUTH_FIREFOX);
+                        view.loadUrl(url);
+                        return true;
+                    }
+                } else if (!entry.youtubeTvMode && UA_AUTH_FIREFOX.equals(view.getSettings().getUserAgentString())) {
+                    view.getSettings().setUserAgentString(UA_MAC_DESKTOP);
+                }
+                return false;
             }
 
             @Override
@@ -304,7 +321,25 @@ public class MainActivity extends Activity {
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
-                return false;
+                // Smart popup filter: allow legitimate OAuth login popups (Google/Spotify/Crunchyroll), block all ad popunders!
+                if (!isUserGesture) return false;
+                WebView transport = new WebView(MainActivity.this);
+                transport.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView temp, WebResourceRequest req) {
+                        String u = (req != null && req.getUrl() != null) ? req.getUrl().toString() : "";
+                        if (!u.isEmpty() && !AdBlocker.isAdUrl(u) && isAuthUrl(u)) {
+                            view.getSettings().setUserAgentString(UA_AUTH_FIREFOX);
+                            view.loadUrl(u);
+                        }
+                        temp.destroy();
+                        return true;
+                    }
+                });
+                WebView.WebViewTransport t = (WebView.WebViewTransport) resultMsg.obj;
+                t.setWebView(transport);
+                resultMsg.sendToTarget();
+                return true;
             }
 
             @Override
@@ -1217,6 +1252,19 @@ public class MainActivity extends Activity {
               + "})();"
             : "(function(){var el=document.getElementById('btv-cinema-css'); if(el) el.remove();})();";
         entry.webView.evaluateJavascript(js, null);
+    }
+
+    private boolean isAuthUrl(String url) {
+        if (url == null) return false;
+        String l = url.toLowerCase();
+        return l.contains("accounts.google.com")
+            || l.contains("accounts.spotify.com")
+            || l.contains("appleid.apple.com")
+            || l.contains("sso.crunchyroll.com")
+            || l.contains("login.live.com")
+            || l.contains("facebook.com/login")
+            || l.contains("/oauth")
+            || l.contains("/signin");
     }
 
     private String extractShortHost(String url) {

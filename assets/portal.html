@@ -346,13 +346,13 @@
 
     <main class="workspace">
       <div class="left-col">
-        <div id="searchShell" class="omnibox">
+        <form id="searchForm" class="omnibox">
           <svg class="omnibox-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="11" cy="11" r="7"></circle>
             <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
           </svg>
-          <input id="searchInput" type="text" placeholder="Search or type web address" autocomplete="off" />
-        </div>
+          <input id="searchInput" type="search" placeholder="Search or type web address" autocomplete="off" />
+        </form>
 
         <section class="section-block">
           <div class="section-label">Top Sites</div>
@@ -397,7 +397,7 @@
   </div>
 
 <script>
-  const searchShell = document.getElementById('searchShell');
+  const searchShell = document.getElementById('searchForm');
   const searchInput = document.getElementById('searchInput');
   const sitesGrid = document.getElementById('sitesGrid');
   const historyBlock = document.getElementById('historyBlock');
@@ -533,14 +533,36 @@
     else if (action === 'exit' && window.BraveTVBridge) BraveTVBridge.exitApp();
   }
 
+  function submitSearch() {
+    const q = (searchInput.value || '').trim();
+    isTyping = false;
+    searchInput.blur();
+    if (q && window.BraveTVBridge) {
+      BraveTVBridge.openUrl(q);
+    }
+  }
+
+  searchShell.addEventListener('submit', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    submitSearch();
+  });
+
+  searchInput.addEventListener('focus', () => {
+    isTyping = true;
+    focusRow = 0;
+    focusCol = 0;
+    renderFocus();
+  });
+
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      isTyping = false;
-      searchInput.blur();
-      if (searchInput.value.trim() && window.BraveTVBridge) BraveTVBridge.openUrl(searchInput.value.trim());
+      e.stopPropagation();
+      submitSearch();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
+      e.stopPropagation();
       isTyping = false;
       searchInput.blur();
       focusRow = 1;
@@ -548,7 +570,7 @@
       renderFocus();
     }
   });
-  searchInput.addEventListener('blur', () => { isTyping = false; });
+  searchInput.addEventListener('blur', () => { setTimeout(() => { isTyping = false; }, 120); });
 
   searchShell.addEventListener('click', () => { focusRow = 0; focusCol = 0; renderFocus(); activateFocused(); });
   actionBtns.forEach((b, i) => b.addEventListener('click', () => { focusRow = navRows.length - 1; focusCol = i; renderFocus(); activateFocused(); }));
