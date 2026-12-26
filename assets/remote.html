@@ -37,7 +37,7 @@
   .app {
     max-width: 960px;
     margin: 0 auto;
-    padding: calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)) 14px;
+    padding: calc(12px + env(safe-area-inset-top)) 14px calc(26px + env(safe-area-inset-bottom)) 14px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -63,9 +63,10 @@
     letter-spacing: 0.7px;
     color: var(--muted);
     margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
   }
 
-  /* URL & Text Bars */
   .bar-row { display: flex; gap: 8px; }
   .url-input {
     flex: 1;
@@ -94,13 +95,7 @@
   .go-btn:active { opacity: 0.85; }
 
   /* Tabs Strip */
-  .tabs-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
+  .tabs-bar { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
   .tab-chip {
     flex-shrink: 0;
     height: 34px;
@@ -113,19 +108,16 @@
     font-weight: 600;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     cursor: pointer;
   }
   .tab-chip.active { color: var(--text); border-color: var(--orange); background: var(--surface-active); }
+  .tab-chip.priv { border-style: dashed; }
   .tab-x { color: var(--muted); font-weight: 700; padding: 2px 4px; }
-  .tab-add { background: var(--surface); border: 1px dashed var(--border); color: var(--text); padding: 0 12px; }
+  .tab-add { background: var(--surface); border: 1px dashed var(--border); color: var(--text); padding: 0 11px; }
 
   /* Pinned Top Sites */
-  .quick-sites {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 7px;
-  }
+  .quick-sites { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
   .site-btn {
     height: 38px;
     padding: 0 6px;
@@ -142,35 +134,63 @@
   }
   .site-btn:active { background: var(--surface-active); border-color: var(--orange); }
 
-  /* Video Controls Bar */
-  .video-bar {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 6px;
-  }
-  .vid-btn {
-    height: 38px;
-    border-radius: var(--radius-sm);
+  /* Video + Scrubber Panel */
+  .panel {
+    padding: 11px 12px;
+    border-radius: var(--radius-md);
     background: var(--surface);
     border: 1px solid var(--border);
+  }
+  .video-bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .vid-btn {
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--border);
     color: var(--text);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
   }
   .vid-btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+  .vid-btn.active { border-color: var(--orange); color: var(--orange); }
   .vid-btn:active { opacity: 0.85; }
 
-  /* Responsive Main Control Grid */
+  .scrubber-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 9px;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .scrubber-row input { flex: 1; accent-color: var(--orange); }
+
+  /* Real TV Volume Row */
+  .vol-row { display: grid; grid-template-columns: 1fr 1.2fr 1fr 1fr; gap: 6px; align-items: center; }
+  .vol-btn {
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .vol-btn:active { border-color: var(--orange); }
+  .vol-readout { text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* Main Control Grid */
   .controls-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
   @media (min-width: 720px) { .controls-grid { grid-template-columns: 1.35fr 1fr; } }
 
-  /* Trackpad */
   .trackpad-col { display: flex; flex-direction: column; gap: 8px; }
   .trackpad-wrap { display: flex; gap: 8px; }
   .trackpad {
     flex: 1;
-    height: 215px;
+    height: 205px;
     border-radius: var(--radius-lg);
     background: var(--surface);
     border: 1px solid var(--border);
@@ -198,18 +218,9 @@
   }
   .scroll-btn:active { border-color: var(--orange); }
 
-  .speed-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 0 4px;
-    font-size: 11.5px;
-    color: var(--muted);
-  }
+  .speed-row { display: flex; align-items: center; gap: 10px; padding: 0 4px; font-size: 11.5px; color: var(--muted); }
   .speed-row input { flex: 1; accent-color: var(--orange); }
 
-  /* D-Pad */
   .dpad-card {
     padding: 14px;
     border-radius: var(--radius-lg);
@@ -219,7 +230,7 @@
     align-items: center;
     justify-content: center;
   }
-  .dpad-grid { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 52px); gap: 8px; }
+  .dpad-grid { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 50px); gap: 8px; }
   .dpad-btn {
     border-radius: var(--radius-md);
     background: var(--bg);
@@ -232,10 +243,9 @@
   .dpad-btn:active { border-color: var(--orange); background: var(--surface-active); }
   .dpad-ok { background: var(--orange); border-color: var(--orange); color: #fff; font-size: 14px; }
 
-  /* Utility Actions */
   .util-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .util-btn {
-    height: 40px;
+    height: 38px;
     border-radius: var(--radius-sm);
     background: var(--surface);
     border: 1px solid var(--border);
@@ -246,18 +256,12 @@
   }
   .util-btn:active { border-color: var(--orange); }
 
-  /* Sleep Timer & History */
-  .bottom-panels { display: grid; grid-template-columns: 1fr; gap: 12px; }
-  @media (min-width: 720px) { .bottom-panels { grid-template-columns: 1fr 1fr; } }
+  .two-col { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 720px) { .two-col { grid-template-columns: 1fr 1fr; } }
 
-  .panel {
-    padding: 12px;
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    border: 1px solid var(--border);
-  }
-  .sleep-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .sleep-btn {
+  .quad-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tri-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .chip-btn {
     height: 34px;
     border-radius: var(--radius-sm);
     background: var(--bg);
@@ -267,7 +271,7 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .sleep-btn.active { border-color: var(--orange); color: var(--orange); }
+  .chip-btn.active { border-color: var(--orange); color: var(--orange); }
 
   .hist-list { display: flex; flex-direction: column; gap: 6px; }
   .hist-item {
@@ -283,6 +287,10 @@
   }
   .hist-item span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hist-item span:last-child { color: var(--muted); flex-shrink: 0; font-size: 11px; }
+
+  details summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text); }
+  .shortcut-steps { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+  .code-line { padding: 6px 9px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); color: var(--orange); font-family: monospace; font-size: 11.5px; user-select: text; word-break: break-all; }
 </style>
 </head>
 <body>
@@ -299,7 +307,7 @@
       </div>
     </header>
 
-    <!-- Open Tabs Strip -->
+    <!-- Open Tabs + Private Tab -->
     <div id="tabsBar" class="tabs-bar"></div>
 
     <!-- URL / Search Sender -->
@@ -311,20 +319,39 @@
     <!-- Dynamic Pinned Sites -->
     <div id="pinsGrid" class="quick-sites"></div>
 
-    <!-- Dedicated Video Player Controls -->
-    <div>
-      <div class="section-label">Video Controls</div>
+    <!-- Video Controls + Live Scrubber + Cinema Mode -->
+    <div class="panel">
+      <div class="section-label">
+        <span>Video Controls</span>
+        <span id="vidStateLabel">Ready</span>
+      </div>
       <div class="video-bar">
         <button class="vid-btn" onclick="sendVideo('back10')">-10s</button>
-        <button class="vid-btn primary" onclick="sendVideo('toggle')">Play/Pause</button>
+        <button class="vid-btn primary" onclick="sendVideo('toggle')" id="playBtn">Play</button>
         <button class="vid-btn" onclick="sendVideo('fwd10')">+10s</button>
         <button class="vid-btn" onclick="sendVideo('skipIntro')">+85s OP</button>
+        <button class="vid-btn" onclick="toggleCinema()" id="cinemaBtn">Cinema</button>
         <button class="vid-btn" onclick="sendVideo('fullscreen')">Full</button>
-        <button class="vid-btn" onclick="sendVideo('mute')">Mute</button>
+      </div>
+      <div class="scrubber-row" id="scrubberRow" style="display:none;">
+        <span id="vidCur">0:00</span>
+        <input id="vidScrub" type="range" min="0" max="100" value="0" />
+        <span id="vidDur">0:00</span>
       </div>
     </div>
 
-    <!-- Trackpad (with 2-Finger Scroll) + D-Pad -->
+    <!-- Real TCL TV Speaker Volume -->
+    <div class="panel">
+      <div class="section-label"><span>TV Speaker Volume</span></div>
+      <div class="vol-row">
+        <button class="vol-btn" onclick="sendVol('down')">Vol −</button>
+        <div class="vol-readout" id="volReadout">TV Vol</div>
+        <button class="vol-btn" onclick="sendVol('up')">Vol +</button>
+        <button class="vol-btn" onclick="sendVol('mute')">Mute</button>
+      </div>
+    </div>
+
+    <!-- Trackpad + D-Pad -->
     <div class="controls-grid">
       <div class="trackpad-col">
         <div class="trackpad-wrap">
@@ -368,32 +395,68 @@
       <button class="util-btn" onclick="sendAction('toggleMode')" id="modeToggleBtn">Mouse</button>
     </div>
 
-    <!-- Type into Active TV Search Box -->
+    <!-- Type into TV Search Box -->
     <form id="textForm" class="bar-row">
       <input id="tvTextInput" class="url-input" type="text" placeholder="Type text into TV's active search box..." autocomplete="off" />
       <button class="go-btn" type="submit">Type</button>
     </form>
 
-    <!-- Sleep Timer & Recent History -->
-    <div class="bottom-panels">
+    <!-- Per-Site Zoom + Sleep Timer -->
+    <div class="two-col">
       <div class="panel">
-        <div class="section-label">Sleep Timer</div>
-        <div class="sleep-row">
-          <button class="sleep-btn" onclick="setSleep(0)">Off</button>
-          <button class="sleep-btn" onclick="setSleep(15)">15 min</button>
-          <button class="sleep-btn" onclick="setSleep(30)">30 min</button>
-          <button class="sleep-btn" onclick="setSleep(60)">60 min</button>
+        <div class="section-label"><span>Per-Site Zoom (Saved)</span><span id="zoomLabel">100%</span></div>
+        <div class="quad-row" id="zoomRow">
+          <button class="chip-btn" data-z="90" onclick="setZoom(90)">90%</button>
+          <button class="chip-btn" data-z="100" onclick="setZoom(100)">100%</button>
+          <button class="chip-btn" data-z="115" onclick="setZoom(115)">115%</button>
+          <button class="chip-btn" data-z="130" onclick="setZoom(130)">130%</button>
         </div>
       </div>
 
       <div class="panel">
-        <div class="section-label">Recently Visited</div>
+        <div class="section-label"><span>Sleep Timer</span></div>
+        <div class="quad-row">
+          <button class="chip-btn" onclick="setSleep(0)">Off</button>
+          <button class="chip-btn" onclick="setSleep(15)">15 min</button>
+          <button class="chip-btn" onclick="setSleep(30)">30 min</button>
+          <button class="chip-btn" onclick="setSleep(60)">60 min</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TV Apps + Ad-Blocker Updater & Recent History -->
+    <div class="two-col">
+      <div class="panel">
+        <div class="section-label"><span>TV Apps &amp; Ad-Blocker</span><span id="rulesBadge">42k rules</span></div>
+        <div class="tri-row">
+          <button class="chip-btn" onclick="openApp('aura')">aura kpd</button>
+          <button class="chip-btn" onclick="openApp('tvhome')">TV Home</button>
+          <button class="chip-btn" onclick="updateAdblock()">Update Ads</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="section-label"><span>Recently Visited</span></div>
         <div id="histList" class="hist-list"><div style="font-size:12px;color:var(--muted);">No recent sites yet</div></div>
       </div>
+    </div>
+
+    <!-- iPhone "Share to Brave TV" Apple Shortcut Guide -->
+    <div class="panel">
+      <details>
+        <summary>iPhone Tip: Setup "Share to Brave TV" Shortcut (2 Steps)</summary>
+        <div class="shortcut-steps">
+          <div>1. Open Apple <b>Shortcuts</b> → tap <b>+</b> → enable <b>Show in Share Sheet</b> (accept URLs).</div>
+          <div>2. Add action <b>Get Contents of URL</b> → set Method to <b>POST</b>, Request Body to <b>Form</b> with field <b>u</b> = <i>Shortcut Input</i>, and URL:</div>
+          <div id="shortcutUrl" class="code-line">http://192.168.100.4:3849/api/open</div>
+        </div>
+      </details>
     </div>
   </div>
 
 <script>
+  document.getElementById('shortcutUrl').textContent = window.location.origin + '/api/open';
+
   let cursorSpeed = parseFloat(localStorage.getItem('btv_speed') || '2.4');
   const speedSlider = document.getElementById('speedSlider');
   const speedVal = document.getElementById('speedVal');
@@ -417,10 +480,34 @@
   function openUrl(u) { post('/api/open', { u }).then(() => setTimeout(pollStatus, 600)); }
   function scrollTv(dy) { post('/api/scroll', { dy }); }
   function sendAction(a) { post('/api/action', { a }).then(() => setTimeout(pollStatus, 300)); }
-  function sendVideo(c) { post('/api/video', { c }); }
-  function tabCmd(c, i) { post('/api/tab', { c, i: i ?? -1 }).then(() => setTimeout(pollStatus, 300)); }
+  function sendVideo(c) { post('/api/video', { c }).then(() => setTimeout(pollStatus, 350)); }
+  function sendVol(c) { post('/api/volume', { c }).then(() => setTimeout(pollStatus, 250)); }
+  function setZoom(z) { post('/api/zoom', { z }).then(() => setTimeout(pollStatus, 300)); }
+  function toggleCinema() { post('/api/cinema', {}).then(() => setTimeout(pollStatus, 300)); }
+  function openApp(t) { post('/api/app', { t }); }
+  function updateAdblock() { post('/api/update-adblock', {}); }
+  function tabCmd(c, i) { post('/api/tab', { c, i: i ?? -1 }).then(() => setTimeout(pollStatus, 350)); }
   function pinCurrent() { post('/api/pin', { c: 'add' }).then(() => setTimeout(pollStatus, 400)); }
   function setSleep(m) { post('/api/sleep', { m }).then(() => setTimeout(pollStatus, 300)); }
+
+  // Video Scrubber
+  const vidScrub = document.getElementById('vidScrub');
+  let scrubbing = false;
+  vidScrub.addEventListener('input', () => {
+    scrubbing = true;
+    document.getElementById('vidCur').textContent = fmtTime(parseFloat(vidScrub.value));
+  });
+  vidScrub.addEventListener('change', () => {
+    scrubbing = false;
+    post('/api/seek', { s: vidScrub.value });
+  });
+
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m + ':' + (s < 10 ? '0' + s : s);
+  }
 
   document.getElementById('urlForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -434,9 +521,9 @@
     if (inp.value.trim()) { post('/api/text', { t: inp.value }); inp.value = ''; inp.blur(); }
   });
 
-  // Trackpad: 1-finger move + tap click + 2-finger smooth scroll!
+  // Trackpad (1-finger move, tap click, 2-finger smooth scroll)
   const pad = document.getElementById('trackpad');
-  let mode = 'none'; // 'move' | 'scroll'
+  let mode = 'none';
   let lastX = 0, lastY = 0, startX = 0, startY = 0, startTime = 0;
   let accumDx = 0, accumDy = 0, accumScroll = 0, flushPending = false;
 
@@ -498,7 +585,6 @@
     }
   });
 
-  // Laptop Mouse Drag + Wheel support
   let mouseDown = false;
   pad.addEventListener('mousedown', (e) => {
     mouseDown = true; pad.classList.add('pressed');
@@ -531,15 +617,47 @@
         document.getElementById('connState').textContent = 'TV Live';
         document.getElementById('modeToggleBtn').textContent = data.cursor ? 'Mouse' : 'D-Pad';
         document.getElementById('sleepBadge').textContent = data.sleepMins > 0 ? ('Sleep ' + data.sleepMins + 'm') : '';
+        document.getElementById('rulesBadge').textContent = (data.rules || 42000).toLocaleString() + ' rules';
+
+        // Volume
+        if (typeof data.volPct === 'number') {
+          document.getElementById('volReadout').textContent = data.volMuted ? 'Muted' : ('Vol ' + data.volPct + '%');
+        }
+
+        // Cinema & Zoom
+        document.getElementById('cinemaBtn').className = 'vid-btn' + (data.cinema ? ' active' : '');
+        const z = data.zoom || 100;
+        document.getElementById('zoomLabel').textContent = z + '%';
+        document.querySelectorAll('#zoomRow .chip-btn').forEach(b => {
+          b.className = 'chip-btn' + (parseInt(b.dataset.z, 10) === z ? ' active' : '');
+        });
+
+        // Live Video Scrubber
+        const scrubRow = document.getElementById('scrubberRow');
+        if (data.hasVideo && data.videoDuration > 0) {
+          scrubRow.style.display = 'flex';
+          document.getElementById('vidStateLabel').textContent = data.videoPaused ? 'Paused' : 'Playing';
+          document.getElementById('playBtn').textContent = data.videoPaused ? 'Play' : 'Pause';
+          if (!scrubbing) {
+            vidScrub.max = data.videoDuration;
+            vidScrub.value = data.videoTime;
+            document.getElementById('vidCur').textContent = fmtTime(data.videoTime);
+            document.getElementById('vidDur').textContent = fmtTime(data.videoDuration);
+          }
+        } else {
+          scrubRow.style.display = 'none';
+          document.getElementById('vidStateLabel').textContent = 'Ready';
+          document.getElementById('playBtn').textContent = 'Play';
+        }
 
         // Tabs
         const tabsBar = document.getElementById('tabsBar');
         tabsBar.innerHTML = '';
         (data.tabs || []).forEach(t => {
           const chip = document.createElement('div');
-          chip.className = 'tab-chip' + (t.active ? ' active' : '');
+          chip.className = 'tab-chip' + (t.active ? ' active' : '') + (t.priv ? ' priv' : '');
           const lbl = document.createElement('span');
-          lbl.textContent = (t.title || 'Tab').slice(0, 18);
+          lbl.textContent = (t.priv ? '[Private] ' : '') + (t.title || 'Tab').slice(0, 16);
           lbl.onclick = () => tabCmd('switch', t.index);
           chip.appendChild(lbl);
           if ((data.tabs || []).length > 1) {
@@ -555,6 +673,11 @@
           add.className = 'tab-chip tab-add'; add.textContent = '+ Tab';
           add.onclick = () => tabCmd('new', -1);
           tabsBar.appendChild(add);
+
+          const addP = document.createElement('div');
+          addP.className = 'tab-chip tab-add priv'; addP.textContent = '+ Private';
+          addP.onclick = () => tabCmd('newPrivate', -1);
+          tabsBar.appendChild(addP);
         }
 
         // Pinned Sites
@@ -568,7 +691,7 @@
           pinsGrid.appendChild(b);
         });
 
-        // Recent History
+        // History
         const histList = document.getElementById('histList');
         const hist = data.history || [];
         if (hist.length) {
@@ -587,7 +710,7 @@
       .catch(() => { document.getElementById('connState').textContent = 'Reconnecting…'; });
   }
   pollStatus();
-  setInterval(pollStatus, 3500);
+  setInterval(pollStatus, 2500);
 </script>
 </body>
 </html>
