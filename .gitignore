@@ -1,0 +1,10 @@
+# Intermediate Android build outputs
+build/
+
+# Signing keystores (never commit private keys)
+*.jks
+*.keystore
+*.idsig
+
+# Large external APKs
+apks/
