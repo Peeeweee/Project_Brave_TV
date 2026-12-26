@@ -5,21 +5,26 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.WebView;
 
 /**
- * Native 60fps Hold-to-Glide iPadOS-style Cursor Overlay.
- * Hold any arrow key to glide smoothly with zero repeated clicking!
- * Auto-scrolls at screen edges and auto-hides during video playback.
+ * TV Bro-inspired 60fps Hold-to-Glide Cursor & Chromium 137+ MouseEmulator.
+ *
+ * Dispatches real InputDevice.SOURCE_MOUSE + TOOL_TYPE_MOUSE events:
+ * - ACTION_HOVER_MOVE -> triggers real CSS :hover menus & anime episode play overlays
+ * - ACTION_DOWN + ACTION_BUTTON_PRESS / ACTION_BUTTON_RELEASE + ACTION_UP -> real desktop clicks
+ *   (works inside video player iframes and streaming players)
+ * - ACTION_SCROLL (AXIS_VSCROLL) -> real mouse wheel scrolling inside nested containers
  */
 public class SmoothCursorView extends View {
-    private static final float BASE_SPEED_DP = 240f;   // Gentle precision start (dp/sec)
-    private static final float MAX_SPEED_DP = 760f;    // Fast couch glide (dp/sec)
-    private static final float ACCEL_TIME_SEC = 0.35f; // Ramp to full speed in 0.35s
-    private static final long IDLE_HIDE_MS = 4500L;    // Auto-hide over videos
+    private static final float BASE_SPEED_DP = 250f;
+    private static final float MAX_SPEED_DP = 820f;
+    private static final float ACCEL_TIME_SEC = 0.32f;
+    private static final long IDLE_HIDE_MS = 4500L;
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -47,6 +52,7 @@ public class SmoothCursorView extends View {
     private final Runnable hideRunnable = () -> {
         if (!isHoldingAny()) {
             cursorVisible = false;
+            dispatchMouseEvent(MotionEvent.ACTION_HOVER_EXIT, 0, 0f, false);
             invalidate();
         }
     };
@@ -66,7 +72,6 @@ public class SmoothCursorView extends View {
 
             float heldSec = (now - holdStartTime) / 1000f;
             float t = Math.min(heldSec / ACCEL_TIME_SEC, 1.0f);
-            // Smooth cubic ease-out ramp
             float ease = 1f - (1f - t) * (1f - t);
             float speedPx = (BASE_SPEED_DP + (MAX_SPEED_DP - BASE_SPEED_DP) * ease) * density;
             float delta = speedPx * dt;
@@ -85,7 +90,6 @@ public class SmoothCursorView extends View {
             if (holdUp) dy -= delta;
             if (holdDown) dy += delta;
 
-            // Normalize diagonal speed
             if (dx != 0f && dy != 0f) {
                 dx *= 0.7071f;
                 dy *= 0.7071f;
@@ -95,13 +99,11 @@ public class SmoothCursorView extends View {
             float nextX = cursorX + dx;
             float nextY = cursorY + dy;
 
-            // Smooth 60fps edge auto-scroll when pushing top or bottom
-            if (targetWebView != null) {
-                if (holdDown && cursorY >= h - (42f * density)) {
-                    targetWebView.scrollBy(0, Math.round(delta * 0.9f));
-                } else if (holdUp && cursorY <= (42f * density)) {
-                    targetWebView.scrollBy(0, -Math.round(delta * 0.9f));
-                }
+            // Smooth mouse-wheel scroll when pushing top or bottom edge
+            if (holdDown && cursorY >= h - (42f * density)) {
+                scrollByWheel(delta * 0.85f);
+            } else if (holdUp && cursorY <= (42f * density)) {
+                scrollByWheel(-delta * 0.85f);
             }
 
             cursorX = Math.max(margin, Math.min(w - margin, nextX));
@@ -109,13 +111,7 @@ public class SmoothCursorView extends View {
 
             cursorVisible = true;
             invalidate();
-
-            // Dispatch gentle hover move so web hover menus highlight smoothly!
-            if (targetWebView != null) {
-                MotionEvent hover = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_MOVE, cursorX, cursorY, 0);
-                targetWebView.dispatchGenericMotionEvent(hover);
-                hover.recycle();
-            }
+            dispatchHover();
 
             postOnAnimation(this);
         }
@@ -124,18 +120,18 @@ public class SmoothCursorView extends View {
     public SmoothCursorView(Context context) {
         super(context);
         density = context.getResources().getDisplayMetrics().density;
-        radiusPx = 12f * density;
+        radiusPx = 11f * density;
 
         fillPaint.setStyle(Paint.Style.FILL);
-        fillPaint.setColor(Color.argb(195, 255, 255, 255));
+        fillPaint.setColor(Color.argb(200, 255, 255, 255));
 
         ringPaint.setStyle(Paint.Style.STROKE);
         ringPaint.setStrokeWidth(2.2f * density);
-        ringPaint.setColor(Color.argb(245, 255, 255, 255));
+        ringPaint.setColor(Color.argb(250, 251, 84, 43)); // Crisp Brave Orange ring
 
         shadowPaint.setStyle(Paint.Style.STROKE);
         shadowPaint.setStrokeWidth(4.5f * density);
-        shadowPaint.setColor(Color.argb(175, 14, 18, 26));
+        shadowPaint.setColor(Color.argb(180, 14, 16, 22));
 
         setClickable(false);
         setFocusable(false);
@@ -192,23 +188,25 @@ public class SmoothCursorView extends View {
         cursorX = Math.max(margin, Math.min(w - margin, cursorX + dx));
         cursorY = Math.max(margin, Math.min(h - margin, cursorY + dy));
         invalidate();
-
-        if (targetWebView != null) {
-            long now = SystemClock.uptimeMillis();
-            MotionEvent hover = MotionEvent.obtain(now, now, MotionEvent.ACTION_HOVER_MOVE, cursorX, cursorY, 0);
-            targetWebView.dispatchGenericMotionEvent(hover);
-            hover.recycle();
-        }
+        dispatchHover();
         scheduleIdleHide();
     }
 
-    /** Direct tap from iPhone / Laptop Wi-Fi trackpad */
+    /** Direct click from iPhone / Laptop Wi-Fi trackpad */
     public void tapByRemote() {
         if (!enabled) {
             enabled = true;
             cursorVisible = true;
         }
-        performNativeClick();
+        performMouseClick();
+    }
+
+    /** Real mouse wheel scroll (works on outer page AND nested scrollable panels) */
+    public void scrollByWheel(float dyPixels) {
+        if (targetWebView == null) return;
+        // Negative AXIS_VSCROLL scrolls down; scale ~64px per wheel tick
+        float vScroll = -dyPixels / (64f * density);
+        dispatchMouseEvent(MotionEvent.ACTION_SCROLL, 0, vScroll, false);
     }
 
     private boolean isHoldingAny() {
@@ -245,7 +243,6 @@ public class SmoothCursorView extends View {
                 if (!wasHolding) {
                     holdStartTime = SystemClock.uptimeMillis();
                     lastFrameTime = holdStartTime;
-                    // Instant crisp micro-nudge on initial press so even quick taps feel responsive
                     nudgeOnce(code);
                 }
                 if (!animating) {
@@ -260,22 +257,17 @@ public class SmoothCursorView extends View {
 
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
             if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                performNativeClick();
+                performMouseClick();
             }
             return true;
         }
 
-        // Fast page scroll with CH+ / CH- or FF / REW
         if (code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
-            if (action == KeyEvent.ACTION_DOWN && targetWebView != null) {
-                targetWebView.scrollBy(0, -Math.round(getHeight() * 0.45f));
-            }
+            if (action == KeyEvent.ACTION_DOWN) scrollByWheel(-getHeight() * 0.45f);
             return true;
         }
         if (code == KeyEvent.KEYCODE_CHANNEL_DOWN || code == KeyEvent.KEYCODE_PAGE_DOWN || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
-            if (action == KeyEvent.ACTION_DOWN && targetWebView != null) {
-                targetWebView.scrollBy(0, Math.round(getHeight() * 0.45f));
-            }
+            if (action == KeyEvent.ACTION_DOWN) scrollByWheel(getHeight() * 0.45f);
             return true;
         }
 
@@ -286,16 +278,28 @@ public class SmoothCursorView extends View {
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
-        float step = 10f * density;
+        float step = 12f * density;
         float margin = 12f * density;
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) cursorY = Math.max(margin, cursorY - step);
         if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) cursorY = Math.min(h - margin, cursorY + step);
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) cursorX = Math.max(margin, cursorX - step);
         if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) cursorX = Math.min(w - margin, cursorX + step);
         invalidate();
+        dispatchHover();
     }
 
-    private void performNativeClick() {
+    private void dispatchHover() {
+        dispatchMouseEvent(MotionEvent.ACTION_HOVER_MOVE, 0, 0f, false);
+    }
+
+    /**
+     * Exact TV Bro MouseEmulator click sequence for Chromium 137+:
+     * 1. ACTION_DOWN (touch path, SOURCE_MOUSE, BUTTON_PRIMARY)
+     * 2. ACTION_BUTTON_PRESS (generic motion path, SOURCE_MOUSE, BUTTON_PRIMARY)
+     * 3. ACTION_BUTTON_RELEASE (generic motion path, SOURCE_MOUSE, BUTTON_PRIMARY)
+     * 4. ACTION_UP (touch path, SOURCE_MOUSE, 0)
+     */
+    private void performMouseClick() {
         if (targetWebView == null) return;
         cursorVisible = true;
         clicked = true;
@@ -307,12 +311,58 @@ public class SmoothCursorView extends View {
         scheduleIdleHide();
 
         long downTime = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, cursorX, cursorY, 0);
-        MotionEvent up = MotionEvent.obtain(downTime, downTime + 35, MotionEvent.ACTION_UP, cursorX, cursorY, 0);
-        targetWebView.dispatchTouchEvent(down);
-        targetWebView.dispatchTouchEvent(up);
-        down.recycle();
-        up.recycle();
+        dispatchMouseEventWithDownTime(downTime, MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, 0f, true);
+        dispatchMouseEventWithDownTime(downTime, MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.BUTTON_PRIMARY, 0f, false);
+        dispatchMouseEventWithDownTime(downTime, MotionEvent.ACTION_BUTTON_RELEASE, MotionEvent.BUTTON_PRIMARY, 0f, false);
+        dispatchMouseEventWithDownTime(downTime, MotionEvent.ACTION_UP, 0, 0f, true);
+    }
+
+    private void dispatchMouseEvent(int action, int buttonState, float vScroll, boolean touchPath) {
+        dispatchMouseEventWithDownTime(SystemClock.uptimeMillis(), action, buttonState, vScroll, touchPath);
+    }
+
+    private void dispatchMouseEventWithDownTime(long downTime, int action, int buttonState, float vScroll, boolean touchPath) {
+        if (targetWebView == null) return;
+        long eventTime = SystemClock.uptimeMillis();
+
+        MotionEvent.PointerProperties prop = new MotionEvent.PointerProperties();
+        prop.id = 0;
+        prop.toolType = MotionEvent.TOOL_TYPE_MOUSE;
+
+        MotionEvent.PointerCoords coord = new MotionEvent.PointerCoords();
+        coord.x = cursorX;
+        coord.y = cursorY;
+        coord.pressure = (buttonState != 0) ? 1f : 0f;
+        coord.size = 1f;
+        if (vScroll != 0f) {
+            coord.setAxisValue(MotionEvent.AXIS_VSCROLL, vScroll);
+        }
+
+        MotionEvent ev = MotionEvent.obtain(
+            touchPath ? downTime : eventTime,
+            eventTime,
+            action,
+            1,
+            new MotionEvent.PointerProperties[] { prop },
+            new MotionEvent.PointerCoords[] { coord },
+            0,
+            buttonState,
+            1f,
+            1f,
+            0,
+            0,
+            InputDevice.SOURCE_MOUSE,
+            0
+        );
+        try {
+            if (touchPath) {
+                targetWebView.dispatchTouchEvent(ev);
+            } else {
+                targetWebView.dispatchGenericMotionEvent(ev);
+            }
+        } finally {
+            ev.recycle();
+        }
     }
 
     @Override
@@ -330,7 +380,7 @@ public class SmoothCursorView extends View {
         if (!enabled || !cursorVisible) return;
 
         float r = clicked ? (radiusPx * 0.78f) : radiusPx;
-        fillPaint.setColor(clicked ? Color.argb(235, 10, 132, 255) : Color.argb(190, 255, 255, 255));
+        fillPaint.setColor(clicked ? Color.argb(240, 251, 84, 43) : Color.argb(195, 255, 255, 255));
 
         canvas.drawCircle(cursorX, cursorY, r + (1.2f * density), shadowPaint);
         canvas.drawCircle(cursorX, cursorY, r, fillPaint);
