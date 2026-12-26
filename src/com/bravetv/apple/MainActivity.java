@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
 
     private String spatialNavJs = "";
     private String tvReactiveJs = "";
+    private String spotifyTvJs = "";
     private boolean backLongPressed = false;
     private float density = 2.0f;
 
@@ -147,6 +148,7 @@ public class MainActivity extends Activity {
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         spatialNavJs = loadAssetText("spatial_nav.js");
         tvReactiveJs = loadAssetText("tv_reactive.js");
+        spotifyTvJs = loadAssetText("spotify_tv.js");
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
@@ -274,6 +276,9 @@ public class MainActivity extends Activity {
                         bookmarksStore.recordVisit(entry.title, url);
                     }
                     view.evaluateJavascript(AdBlocker.getCosmeticAdBlockJs(), null);
+                    if (url.contains("open.spotify.com") && !spotifyTvJs.isEmpty()) {
+                        view.evaluateJavascript(spotifyTvJs, null);
+                    }
                     if (!entry.youtubeTvMode) {
                         applyZoomToWebView(entry, entry.zoomPercent);
                     }
@@ -462,7 +467,8 @@ public class MainActivity extends Activity {
         } else {
             tab.youtubeTvMode = false;
             tab.cinemaMode = false;
-            tab.zoomPercent = bookmarksStore.getZoomForUrl(url, 100);
+            int defaultZoom = url.contains("open.spotify.com") ? 90 : 100;
+            tab.zoomPercent = bookmarksStore.getZoomForUrl(url, defaultZoom);
             tab.webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
             tab.webView.setInitialScale(Math.round(140f / density));
             if (tab == activeTab()) {
