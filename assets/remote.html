@@ -489,6 +489,10 @@
           <button class="vid-btn" onclick="toggleCinema()" id="cinemaBtn">Cinema</button>
           <button class="vid-btn" onclick="sendVideo('fullscreen')">Full</button>
         </div>
+        <div class="bar-row" style="margin-top:8px;">
+          <button class="vid-btn" style="flex:1;" onclick="sendVideo('prevFeed')">▲ Prev Reel / TikTok</button>
+          <button class="vid-btn" style="flex:1;" onclick="sendVideo('nextFeed')">▼ Next Reel / TikTok</button>
+        </div>
         <div class="scrubber-row" id="scrubberRow" style="display:none;">
           <span id="vidCur">0:00</span>
           <input id="vidScrub" type="range" min="0" max="100" value="0" />

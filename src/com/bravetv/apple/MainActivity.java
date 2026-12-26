@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
     private String tvReactiveJs = "";
     private String spotifyTvJs = "";
     private String sitePolishJs = "";
+    private String socialTvJs = "";
     private boolean backLongPressed = false;
     private float density = 2.0f;
 
@@ -159,6 +160,7 @@ public class MainActivity extends Activity {
         tvReactiveJs = loadAssetText("tv_reactive.js");
         spotifyTvJs = loadAssetText("spotify_tv.js");
         sitePolishJs = loadAssetText("site_tv_polish.js");
+        socialTvJs = loadAssetText("social_tv.js");
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
@@ -304,6 +306,9 @@ public class MainActivity extends Activity {
                     }
                     if (url.contains("open.spotify.com") && !spotifyTvJs.isEmpty()) {
                         view.evaluateJavascript(spotifyTvJs, null);
+                    }
+                    if (isSocialUrl(url) && !socialTvJs.isEmpty()) {
+                        view.evaluateJavascript(socialTvJs, null);
                     }
                     if (!entry.youtubeTvMode) {
                         applyZoomToWebView(entry, entry.zoomPercent);
@@ -518,7 +523,7 @@ public class MainActivity extends Activity {
         } else {
             tab.youtubeTvMode = false;
             tab.cinemaMode = false;
-            int defaultZoom = url.contains("open.spotify.com") ? 90 : 100;
+            int defaultZoom = url.contains("open.spotify.com") ? 90 : (isSocialUrl(url) ? 95 : 100);
             tab.zoomPercent = bookmarksStore.getZoomForUrl(url, defaultZoom);
             tab.webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
             tab.webView.setInitialScale(Math.round(140f / density));
@@ -911,6 +916,14 @@ public class MainActivity extends Activity {
         }
         WebView wv = activeWebView();
         if (wv == null) return;
+        if ("nextFeed".equals(cmd) || "prevFeed".equals(cmd)) {
+            int dir = "nextFeed".equals(cmd) ? 1 : -1;
+            wv.evaluateJavascript(
+                "(function(){if(window.__btvSocialStep){window.__btvSocialStep(" + dir + ");}else{window.scrollBy({top:" + (dir * 700) + ",behavior:'smooth'});}})();",
+                null
+            );
+            return;
+        }
         String js = "(function(){"
             + "function findVid(doc){"
             + "  var v=doc.querySelector('video'); if(v) return v;"
@@ -1295,6 +1308,15 @@ public class MainActivity extends Activity {
               + "})();"
             : "(function(){var el=document.getElementById('btv-cinema-css'); if(el) el.remove();})();";
         entry.webView.evaluateJavascript(js, null);
+    }
+
+    private boolean isSocialUrl(String url) {
+        if (url == null) return false;
+        String l = url.toLowerCase();
+        return l.contains("tiktok.com")
+            || l.contains("instagram.com")
+            || l.contains("facebook.com")
+            || l.contains("snapchat.com");
     }
 
     private boolean isAuthUrl(String url) {
