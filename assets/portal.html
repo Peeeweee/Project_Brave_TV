@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>Brave</title>
 <style>
-  /* Authentic Brave Android Dark Design System (antislop-ui compliant) */
   :root {
     --bg: #141519;
     --surface: #1E2027;
@@ -16,7 +15,7 @@
     --brave-orange: #FB542B;
     --radius-sm: 8px;
     --radius-md: 12px;
-    --radius-lg: 16px;
+    --radius-lg: 14px;
   }
 
   * {
@@ -39,7 +38,7 @@
   .page {
     width: 100%;
     height: 100%;
-    padding: 26px 44px 24px 44px;
+    padding: 22px 42px 20px 42px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -50,7 +49,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 14px;
+    padding-bottom: 12px;
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
   }
@@ -58,57 +57,28 @@
   .brand {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 11px;
   }
 
-  .brand img {
-    width: 30px;
-    height: 30px;
-    display: block;
-  }
-
-  .brand-name {
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.3px;
-  }
+  .brand img { width: 28px; height: 28px; display: block; }
+  .brand-name { font-size: 19px; font-weight: 700; letter-spacing: -0.3px; }
 
   .stats {
     display: flex;
     align-items: baseline;
-    gap: 26px;
+    gap: 24px;
   }
 
-  .stat-item {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
+  .stat-item { display: flex; align-items: baseline; gap: 7px; }
+  .stat-num { font-size: 18px; font-weight: 700; color: var(--brave-orange); font-variant-numeric: tabular-nums; }
+  .stat-label { font-size: 11.5px; color: var(--text-muted); }
+  .clock { font-size: 13.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-  .stat-num {
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--brave-orange);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .stat-label {
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .clock {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Asymmetric 2-Column Workspace: Left = Browse, Right = Phone Remote QR Section */
+  /* 2-Column Workspace */
   .workspace {
     display: grid;
-    grid-template-columns: 1fr 228px;
-    gap: 28px;
+    grid-template-columns: 1fr 220px;
+    gap: 26px;
     align-items: center;
     width: 100%;
   }
@@ -116,21 +86,20 @@
   .left-col {
     display: flex;
     flex-direction: column;
-    gap: 26px;
+    gap: 18px;
     min-width: 0;
   }
 
   .omnibox {
     width: 100%;
-    height: 50px;
-    padding: 0 16px;
+    height: 46px;
+    padding: 0 15px;
     border-radius: var(--radius-md);
     background: var(--surface);
     border: 2px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 12px;
-    transition: border-color 0.14s ease, background-color 0.14s ease;
+    gap: 11px;
   }
 
   .omnibox.focused {
@@ -138,12 +107,7 @@
     border-color: var(--brave-orange);
   }
 
-  .omnibox-icon {
-    width: 19px;
-    height: 19px;
-    color: var(--text-muted);
-    flex-shrink: 0;
-  }
+  .omnibox-icon { width: 18px; height: 18px; color: var(--text-muted); flex-shrink: 0; }
 
   #searchInput {
     flex: 1;
@@ -152,21 +116,13 @@
     outline: none;
     background: transparent;
     color: var(--text);
-    font-size: 15.5px;
+    font-size: 15px;
   }
+  #searchInput::placeholder { color: var(--text-muted); }
 
-  #searchInput::placeholder {
-    color: var(--text-muted);
-  }
-
-  .sites-section {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
+  .section-block { display: flex; flex-direction: column; gap: 8px; }
   .section-label {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.8px;
@@ -176,12 +132,12 @@
   .sites-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 14px;
+    gap: 12px;
   }
 
   .site-tile {
-    height: 122px;
-    padding: 14px 10px;
+    height: 92px;
+    padding: 10px 8px;
     border-radius: var(--radius-lg);
     background: var(--surface);
     border: 2px solid transparent;
@@ -189,25 +145,82 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
+    gap: 8px;
+    overflow: hidden;
   }
 
   .site-tile.focused {
     background: var(--surface-focus);
     border-color: var(--brave-orange);
-    transform: translateY(-2px);
   }
 
   .site-name {
-    font-size: 13.5px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
 
-  /* Dedicated Phone Remote QR Section */
+  .generic-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #2C303D;
+    color: var(--brave-orange);
+    font-size: 16px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Recently Visited Resume Row */
+  .history-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .history-tile {
+    height: 46px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 2px solid transparent;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .history-tile.focused {
+    background: var(--surface-focus);
+    border-color: var(--brave-orange);
+  }
+
+  .hist-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hist-host {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Right Column: Inline Phone Remote QR Section */
   .remote-section {
-    padding: 18px 16px;
+    padding: 16px 14px;
     border-radius: var(--radius-lg);
     background: var(--surface);
     border: 1px solid var(--border);
@@ -215,13 +228,13 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 12px;
+    gap: 10px;
   }
 
   .qr-frame {
-    width: 148px;
-    height: 148px;
-    padding: 8px;
+    width: 142px;
+    height: 142px;
+    padding: 7px;
     border-radius: 10px;
     background: #FFFFFF;
     display: flex;
@@ -229,53 +242,33 @@
     justify-content: center;
   }
 
-  .qr-frame img {
-    width: 132px;
-    height: 132px;
-    display: block;
-  }
+  .qr-frame img { width: 128px; height: 128px; display: block; }
+  .remote-url { font-size: 12px; font-weight: 600; color: var(--brave-orange); font-variant-numeric: tabular-nums; }
+  .remote-desc { font-size: 11px; line-height: 1.35; color: var(--text-muted); }
 
-  .remote-url {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--brave-orange);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .remote-desc {
-    font-size: 11px;
-    line-height: 1.35;
-    color: var(--text-muted);
-  }
-
-  /* Bottom Utility Strip */
+  /* Footer */
   .footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-top: 12px;
+    padding-top: 10px;
     border-top: 1px solid var(--border);
     flex-shrink: 0;
   }
 
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
+  .actions { display: flex; align-items: center; gap: 10px; }
 
   .action-btn {
-    height: 36px;
-    padding: 0 16px;
+    height: 34px;
+    padding: 0 14px;
     border-radius: var(--radius-sm);
     background: var(--surface);
     border: 2px solid transparent;
     color: var(--text);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     display: inline-flex;
     align-items: center;
-    transition: border-color 0.14s ease, background-color 0.14s ease;
   }
 
   .action-btn.focused {
@@ -283,10 +276,7 @@
     border-color: var(--brave-orange);
   }
 
-  .hint {
-    font-size: 12px;
-    color: var(--text-muted);
-  }
+  .hint { font-size: 11.5px; color: var(--text-muted); }
 
   /* Controls Modal */
   .modal-backdrop {
@@ -308,45 +298,25 @@
     border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
 
   .modal-title { font-size: 18px; font-weight: 700; }
-
   .guide-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 0;
+    padding: 9px 0;
     border-bottom: 1px solid var(--border);
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .guide-row:last-of-type { border-bottom: none; }
-
-  .kbd {
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    font-weight: 600;
-    font-size: 12px;
-    color: var(--text);
-  }
-
-  .modal-close {
-    align-self: flex-end;
-    padding: 8px 20px;
-    border-radius: var(--radius-sm);
-    background: var(--brave-orange);
-    color: #fff;
-    font-size: 13px;
-    font-weight: 600;
-  }
+  .kbd { padding: 3px 9px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); font-weight: 600; font-size: 11.5px; }
+  .modal-close { align-self: flex-end; padding: 8px 20px; border-radius: var(--radius-sm); background: var(--brave-orange); color: #fff; font-size: 13px; font-weight: 600; }
 </style>
 </head>
 <body>
   <div class="page">
-    <!-- Top Header -->
     <header class="topbar">
       <div class="brand">
         <img src="brave_lion.png" alt="Brave" />
@@ -355,13 +325,12 @@
       <div class="stats">
         <div class="stat-item">
           <span id="blockedCount" class="stat-num">0</span>
-          <span class="stat-label">Trackers &amp; ads blocked</span>
+          <span class="stat-label" id="rulesLabel">Trackers &amp; ads blocked</span>
         </div>
         <span id="clock" class="clock">12:00 PM</span>
       </div>
     </header>
 
-    <!-- Main 2-Column Workspace -->
     <main class="workspace">
       <div class="left-col">
         <div id="searchShell" class="omnibox">
@@ -372,82 +341,44 @@
           <input id="searchInput" type="text" placeholder="Search or type web address" autocomplete="off" />
         </div>
 
-        <section class="sites-section">
+        <section class="section-block">
           <div class="section-label">Top Sites</div>
-          <div class="sites-grid">
-            <div class="site-tile" data-url="https://open.spotify.com">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="#1ED760">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.58 14.42c-.18.3-.56.4-.86.22-2.36-1.44-5.34-1.76-8.84-.96-.34.08-.68-.14-.76-.48-.08-.34.14-.68.48-.76 3.84-.88 7.12-.5 9.76 1.12.3.18.4.56.22.86zm1.22-2.72c-.22.36-.7.48-1.06.26-2.7-1.66-6.82-2.14-10.02-1.16-.42.12-.86-.1-.98-.52-.12-.42.1-.86.52-.98 3.66-1.12 8.2-.58 11.32 1.34.36.22.48.7.22 1.06zm.1-2.82C14.68 8.96 9.34 8.78 6.26 9.72c-.5.16-1.02-.12-1.18-.62-.16-.5.12-1.02.62-1.18 3.54-1.08 9.42-.86 13.14 1.34.44.26.58.84.32 1.28-.26.44-.84.58-1.26.34z"/>
-              </svg>
-              <span class="site-name">Spotify</span>
-            </div>
+          <div id="sitesGrid" class="sites-grid"></div>
+        </section>
 
-            <div class="site-tile" data-url="https://www.youtube.com/tv">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="#FF2B2B">
-                <path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.92 4.75 12 4.75 12 4.75s-5.92 0-7.64.49A2.75 2.75 0 0 0 2.42 7.2 28.9 28.9 0 0 0 1.95 12c0 1.65.16 3.26.47 4.81a2.75 2.75 0 0 0 1.94 1.95c1.72.49 7.64.49 7.64.49s5.92 0 7.64-.49a2.75 2.75 0 0 0 1.94-1.95c.31-1.55.47-3.16.47-4.81s-.16-3.26-.47-4.81zM10 15.25v-6.5L15.6 12 10 15.25z"/>
-              </svg>
-              <span class="site-name">YouTube</span>
-            </div>
-
-            <div class="site-tile" data-url="https://www.crunchyroll.com">
-              <svg width="34" height="34" viewBox="0 0 24 24" fill="#F47521">
-                <path d="M12 2a10 10 0 1 0 10 10h-2.6a7.4 7.4 0 1 1-2.55-5.6A5.2 5.2 0 0 0 12 14.8a5.2 5.2 0 0 0 5.2-5.2c0-.54-.08-1.06-.24-1.54A7.4 7.4 0 0 1 19.4 12H22A10 10 0 0 0 12 2z"/>
-              </svg>
-              <span class="site-name">Crunchyroll</span>
-            </div>
-
-            <div class="site-tile" data-url="https://www.google.com">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="#4285F4">
-                <path d="M21.35 11.1h-9.18v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/>
-              </svg>
-              <span class="site-name">Google</span>
-            </div>
-          </div>
+        <section id="historyBlock" class="section-block" style="display:none;">
+          <div class="section-label">Continue Watching / Recent</div>
+          <div id="historyGrid" class="history-grid"></div>
         </section>
       </div>
 
-      <!-- Inline Phone & Laptop Remote QR Section -->
       <aside class="remote-section">
         <div class="section-label">Phone Remote</div>
         <div class="qr-frame">
           <img id="remoteQrImg" alt="Scan to open Remote" />
         </div>
         <div id="remoteUrlText" class="remote-url">192.168.100.4:3849</div>
-        <div class="remote-desc">Scan with iPhone camera or open on laptop</div>
+        <div class="remote-desc">Scan with iPhone camera · Trackpad, Tabs, Video &amp; Pins</div>
       </aside>
     </main>
 
-    <!-- Bottom Strip -->
     <footer class="footer">
       <div class="actions">
         <div class="action-btn" data-action="ytDesktop">YouTube Desktop</div>
         <div class="action-btn" data-action="openGuide">Remote Controls</div>
         <div class="action-btn" data-action="exit">Exit</div>
       </div>
-      <div class="hint">Hold BACK inside any site to open toolbar</div>
+      <div class="hint">Hold BACK inside any site to open toolbar &amp; Pin</div>
     </footer>
   </div>
 
-  <!-- Remote Controls Modal -->
   <div id="guideModal" class="modal-backdrop">
     <div class="modal-card">
       <div class="modal-title">Remote Controls</div>
-      <div class="guide-row">
-        <span>Navigate cards &amp; links</span>
-        <span class="kbd">▲ ▼ ◀ ▶ + OK</span>
-      </div>
-      <div class="guide-row">
-        <span>Open Brave toolbar</span>
-        <span class="kbd">Hold BACK or INFO</span>
-      </div>
-      <div class="guide-row">
-        <span>Switch to glide cursor</span>
-        <span class="kbd">Toolbar → Mode</span>
-      </div>
-      <div class="guide-row">
-        <span>Go back / Home</span>
-        <span class="kbd">BACK</span>
-      </div>
+      <div class="guide-row"><span>Move cursor &amp; hover</span><span class="kbd">Hold ▲ ▼ ◀ ▶ or iPhone</span></div>
+      <div class="guide-row"><span>Open Toolbar (Tabs, Pin, URL)</span><span class="kbd">Hold BACK or INFO</span></div>
+      <div class="guide-row"><span>Scroll nested lists / pages</span><span class="kbd">2-Finger iPhone or CH+/CH-</span></div>
+      <div class="guide-row"><span>Video controls &amp; Sleep Timer</span><span class="kbd">Scan Phone Remote QR</span></div>
       <div class="modal-close">Close (OK)</div>
     </div>
   </div>
@@ -455,21 +386,93 @@
 <script>
   const searchShell = document.getElementById('searchShell');
   const searchInput = document.getElementById('searchInput');
-  const siteTiles = Array.from(document.querySelectorAll('.site-tile'));
+  const sitesGrid = document.getElementById('sitesGrid');
+  const historyBlock = document.getElementById('historyBlock');
+  const historyGrid = document.getElementById('historyGrid');
   const actionBtns = Array.from(document.querySelectorAll('.action-btn'));
   const guideModal = document.getElementById('guideModal');
 
+  let navRows = []; // Dynamic list of focusable rows
   let focusRow = 1;
-  let focusCol = 1; // YouTube
+  let focusCol = 1;
   let isTyping = false;
   let guideOpen = false;
 
+  const ICONS = {
+    spotify: '<svg width="32" height="32" viewBox="0 0 24 24" fill="#1ED760"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.58 14.42c-.18.3-.56.4-.86.22-2.36-1.44-5.34-1.76-8.84-.96-.34.08-.68-.14-.76-.48-.08-.34.14-.68.48-.76 3.84-.88 7.12-.5 9.76 1.12.3.18.4.56.22.86zm1.22-2.72c-.22.36-.7.48-1.06.26-2.7-1.66-6.82-2.14-10.02-1.16-.42.12-.86-.1-.98-.52-.12-.42.1-.86.52-.98 3.66-1.12 8.2-.58 11.32 1.34.36.22.48.7.22 1.06zm.1-2.82C14.68 8.96 9.34 8.78 6.26 9.72c-.5.16-1.02-.12-1.18-.62-.16-.5.12-1.02.62-1.18 3.54-1.08 9.42-.86 13.14 1.34.44.26.58.84.32 1.28-.26.44-.84.58-1.26.34z"/></svg>',
+    youtube: '<svg width="34" height="34" viewBox="0 0 24 24" fill="#FF2B2B"><path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.92 4.75 12 4.75 12 4.75s-5.92 0-7.64.49A2.75 2.75 0 0 0 2.42 7.2 28.9 28.9 0 0 0 1.95 12c0 1.65.16 3.26.47 4.81a2.75 2.75 0 0 0 1.94 1.95c1.72.49 7.64.49 7.64.49s5.92 0 7.64-.49a2.75 2.75 0 0 0 1.94-1.95c.31-1.55.47-3.16.47-4.81s-.16-3.26-.47-4.81zM10 15.25v-6.5L15.6 12 10 15.25z"/></svg>',
+    crunchyroll: '<svg width="30" height="30" viewBox="0 0 24 24" fill="#F47521"><path d="M12 2a10 10 0 1 0 10 10h-2.6a7.4 7.4 0 1 1-2.55-5.6A5.2 5.2 0 0 0 12 14.8a5.2 5.2 0 0 0 5.2-5.2c0-.54-.08-1.06-.24-1.54A7.4 7.4 0 0 1 19.4 12H22A10 10 0 0 0 12 2z"/></svg>',
+    google: '<svg width="28" height="28" viewBox="0 0 24 24" fill="#4285F4"><path d="M21.35 11.1h-9.18v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/></svg>'
+  };
+
   function updateClock() {
-    const now = new Date();
-    document.getElementById('clock').textContent = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   }
   updateClock();
   setInterval(updateClock, 15000);
+
+  function renderDynamicData() {
+    let pins = [
+      { title: 'Spotify', url: 'https://open.spotify.com', icon: 'spotify' },
+      { title: 'YouTube', url: 'https://www.youtube.com/tv', icon: 'youtube' },
+      { title: 'Crunchyroll', url: 'https://www.crunchyroll.com', icon: 'crunchyroll' },
+      { title: 'Google', url: 'https://www.google.com', icon: 'google' }
+    ];
+    let history = [];
+
+    if (window.BraveTVBridge) {
+      try {
+        const p = JSON.parse(BraveTVBridge.getPinsJson());
+        if (Array.isArray(p) && p.length) pins = p;
+      } catch (e) {}
+      try {
+        const h = JSON.parse(BraveTVBridge.getHistoryJson());
+        if (Array.isArray(h)) history = h.slice(0, 4);
+      } catch (e) {}
+    }
+
+    sitesGrid.innerHTML = '';
+    const pinEls = pins.map((p) => {
+      const el = document.createElement('div');
+      el.className = 'site-tile';
+      el.dataset.url = p.url;
+      const iconHtml = ICONS[p.icon] || ('<div class="generic-badge">' + (p.title || 'S').charAt(0).toUpperCase() + '</div>');
+      el.innerHTML = iconHtml + '<span class="site-name"></span>';
+      el.querySelector('.site-name').textContent = p.title;
+      el.addEventListener('click', () => { if (window.BraveTVBridge) BraveTVBridge.openUrl(p.url); });
+      sitesGrid.appendChild(el);
+      return el;
+    });
+
+    navRows = [[searchShell]];
+    for (let i = 0; i < pinEls.length; i += 4) {
+      navRows.push(pinEls.slice(i, i + 4));
+    }
+
+    historyGrid.innerHTML = '';
+    if (history.length > 0) {
+      historyBlock.style.display = 'flex';
+      const histEls = history.map((h) => {
+        const el = document.createElement('div');
+        el.className = 'history-tile';
+        el.dataset.url = h.url;
+        el.innerHTML = '<div class="hist-title"></div><div class="hist-host"></div>';
+        el.querySelector('.hist-title').textContent = h.title;
+        el.querySelector('.hist-host').textContent = h.host;
+        el.addEventListener('click', () => { if (window.BraveTVBridge) BraveTVBridge.openUrl(h.url); });
+        historyGrid.appendChild(el);
+        return el;
+      });
+      navRows.push(histEls);
+    } else {
+      historyBlock.style.display = 'none';
+    }
+
+    navRows.push(actionBtns);
+    focusRow = Math.min(focusRow, navRows.length - 1);
+    focusCol = Math.min(focusCol, navRows[focusRow].length - 1);
+    renderFocus();
+  }
 
   function refreshStatus() {
     let url = 'http://192.168.100.4:3849';
@@ -480,60 +483,35 @@
     document.getElementById('remoteUrlText').textContent = url.replace('http://', '');
     document.getElementById('remoteQrImg').src =
       'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=0&data=' + encodeURIComponent(url);
+    renderDynamicData();
   }
   window.refreshStatus = refreshStatus;
   refreshStatus();
 
   function renderFocus() {
-    searchShell.classList.remove('focused');
-    siteTiles.forEach(c => c.classList.remove('focused'));
-    actionBtns.forEach(b => b.classList.remove('focused'));
-
-    if (focusRow === 0) {
-      searchShell.classList.add('focused');
-    } else if (focusRow === 1) {
-      focusCol = Math.min(focusCol, siteTiles.length - 1);
-      siteTiles[focusCol].classList.add('focused');
-    } else if (focusRow === 2) {
-      focusCol = Math.min(focusCol, actionBtns.length - 1);
-      actionBtns[focusCol].classList.add('focused');
+    document.querySelectorAll('.focused').forEach(el => el.classList.remove('focused'));
+    if (navRows[focusRow] && navRows[focusRow][focusCol]) {
+      navRows[focusRow][focusCol].classList.add('focused');
     }
-  }
-  renderFocus();
-
-  function launchQuery(raw) {
-    const q = (raw || '').trim();
-    if (!q) return;
-    if (window.BraveTVBridge) BraveTVBridge.openUrl(q);
   }
 
   function activateFocused() {
-    if (guideOpen) {
-      guideOpen = false;
-      guideModal.classList.remove('open');
-      return;
-    }
-    if (focusRow === 0) {
+    if (guideOpen) { guideOpen = false; guideModal.classList.remove('open'); return; }
+    const el = navRows[focusRow] && navRows[focusRow][focusCol];
+    if (!el) return;
+    if (el === searchShell) {
       isTyping = true;
       searchInput.focus();
       return;
     }
-    if (focusRow === 1) {
-      const url = siteTiles[focusCol].getAttribute('data-url');
-      if (window.BraveTVBridge) BraveTVBridge.openUrl(url);
+    if (el.dataset.url && window.BraveTVBridge) {
+      BraveTVBridge.openUrl(el.dataset.url);
       return;
     }
-    if (focusRow === 2) {
-      const action = actionBtns[focusCol].getAttribute('data-action');
-      if (action === 'ytDesktop' && window.BraveTVBridge) {
-        BraveTVBridge.openUrl('https://www.youtube.com');
-      } else if (action === 'openGuide') {
-        guideOpen = true;
-        guideModal.classList.add('open');
-      } else if (action === 'exit' && window.BraveTVBridge) {
-        BraveTVBridge.exitApp();
-      }
-    }
+    const action = el.dataset.action;
+    if (action === 'ytDesktop' && window.BraveTVBridge) BraveTVBridge.openUrl('https://www.youtube.com');
+    else if (action === 'openGuide') { guideOpen = true; guideModal.classList.add('open'); }
+    else if (action === 'exit' && window.BraveTVBridge) BraveTVBridge.exitApp();
   }
 
   searchInput.addEventListener('keydown', (e) => {
@@ -541,20 +519,20 @@
       e.preventDefault();
       isTyping = false;
       searchInput.blur();
-      launchQuery(searchInput.value);
+      if (searchInput.value.trim() && window.BraveTVBridge) BraveTVBridge.openUrl(searchInput.value.trim());
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       isTyping = false;
       searchInput.blur();
       focusRow = 1;
+      focusCol = 0;
       renderFocus();
     }
   });
   searchInput.addEventListener('blur', () => { isTyping = false; });
 
-  searchShell.addEventListener('click', () => { focusRow = 0; renderFocus(); activateFocused(); });
-  siteTiles.forEach((t, i) => t.addEventListener('click', () => { focusRow = 1; focusCol = i; renderFocus(); activateFocused(); }));
-  actionBtns.forEach((b, i) => b.addEventListener('click', () => { focusRow = 2; focusCol = i; renderFocus(); activateFocused(); }));
+  searchShell.addEventListener('click', () => { focusRow = 0; focusCol = 0; renderFocus(); activateFocused(); });
+  actionBtns.forEach((b, i) => b.addEventListener('click', () => { focusRow = navRows.length - 1; focusCol = i; renderFocus(); activateFocused(); }));
   guideModal.addEventListener('click', () => { guideOpen = false; guideModal.classList.remove('open'); });
 
   document.addEventListener('keydown', (e) => {
@@ -570,20 +548,22 @@
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (focusRow > 0) focusRow--;
+      focusCol = Math.min(focusCol, navRows[focusRow].length - 1);
       renderFocus();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (focusRow < 2) focusRow++;
+      if (focusRow < navRows.length - 1) focusRow++;
+      focusCol = Math.min(focusCol, navRows[focusRow].length - 1);
       renderFocus();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      const len = focusRow === 1 ? siteTiles.length : actionBtns.length;
-      if (focusRow > 0) focusCol = (focusCol + len - 1) % len;
+      const len = navRows[focusRow].length;
+      if (len > 1) focusCol = (focusCol + len - 1) % len;
       renderFocus();
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      const len = focusRow === 1 ? siteTiles.length : actionBtns.length;
-      if (focusRow > 0) focusCol = (focusCol + 1) % len;
+      const len = navRows[focusRow].length;
+      if (len > 1) focusCol = (focusCol + 1) % len;
       renderFocus();
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
