@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
         boolean youtubeTvMode = false;
         boolean isPrivate = false;
         boolean cinemaMode = false;
+        boolean isPlaying = false;
         int zoomPercent = 100;
         String title = "Home";
         String url = PORTAL_URL;
@@ -86,11 +87,13 @@ public class MainActivity extends Activity {
     private TextView modeBtn;
     private TextView tabBtn;
     private TextView toastPill;
+    private View loadingBar;
     private boolean barVisible = false;
 
     private String spatialNavJs = "";
     private String tvReactiveJs = "";
     private String spotifyTvJs = "";
+    private String sitePolishJs = "";
     private boolean backLongPressed = false;
     private float density = 2.0f;
 
@@ -121,6 +124,7 @@ public class MainActivity extends Activity {
                             liveVideoDuration = Float.parseFloat(p[1]);
                             liveVideoPaused = "1".equals(p[2]);
                             liveHasVideo = "1".equals(p[3]);
+                            cur.isPlaying = liveHasVideo && !liveVideoPaused;
                         } catch (Exception ignored) {}
                     }
                 });
@@ -154,6 +158,7 @@ public class MainActivity extends Activity {
         spatialNavJs = loadAssetText("spatial_nav.js");
         tvReactiveJs = loadAssetText("tv_reactive.js");
         spotifyTvJs = loadAssetText("spotify_tv.js");
+        sitePolishJs = loadAssetText("site_tv_polish.js");
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
@@ -175,6 +180,7 @@ public class MainActivity extends Activity {
 
         buildBraveControlBar();
         buildToastPill();
+        buildLoadingBar();
         setContentView(rootLayout);
 
         createNewTab(PORTAL_URL, true, false);
@@ -293,6 +299,9 @@ public class MainActivity extends Activity {
                         bookmarksStore.recordVisit(entry.title, url);
                     }
                     view.evaluateJavascript(AdBlocker.getCosmeticAdBlockJs(), null);
+                    if (!sitePolishJs.isEmpty()) {
+                        view.evaluateJavascript(sitePolishJs, null);
+                    }
                     if (url.contains("open.spotify.com") && !spotifyTvJs.isEmpty()) {
                         view.evaluateJavascript(spotifyTvJs, null);
                     }
@@ -319,6 +328,13 @@ public class MainActivity extends Activity {
         });
 
         wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (entry == activeTab()) {
+                    updateLoadingBar(newProgress, entry.isPrivate);
+                }
+            }
+
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
                 // Smart popup filter: allow legitimate OAuth login popups (Google/Spotify/Crunchyroll), block all ad popunders!
@@ -558,6 +574,7 @@ public class MainActivity extends Activity {
                         to.put("url", t.url);
                         to.put("active", i == activeTabIndex);
                         to.put("priv", t.isPrivate);
+                        to.put("playing", t.isPlaying);
                         tabArr.put(to);
                     }
                     obj.put("tabs", tabArr);
@@ -1121,6 +1138,32 @@ public class MainActivity extends Activity {
         );
         lp.bottomMargin = dp(24);
         rootLayout.addView(toastPill, lp);
+    }
+
+    private void buildLoadingBar() {
+        loadingBar = new View(this);
+        loadingBar.setBackgroundColor(Color.parseColor("#FB542B"));
+        loadingBar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(0, dp(3), Gravity.TOP | Gravity.START);
+        rootLayout.addView(loadingBar, lp);
+    }
+
+    private void updateLoadingBar(int progress, boolean isPrivate) {
+        if (loadingBar == null) return;
+        runOnUiThread(() -> {
+            if (progress <= 0 || progress >= 100) {
+                loadingBar.setVisibility(View.GONE);
+                return;
+            }
+            loadingBar.setBackgroundColor(Color.parseColor(isPrivate ? "#9B7BFF" : "#FB542B"));
+            loadingBar.setVisibility(View.VISIBLE);
+            int totalW = rootLayout.getWidth();
+            if (totalW <= 0) totalW = 1920;
+            ViewGroup.LayoutParams lp = loadingBar.getLayoutParams();
+            lp.width = Math.max(dp(24), Math.round(totalW * (progress / 100f)));
+            loadingBar.setLayoutParams(lp);
+            loadingBar.bringToFront();
+        });
     }
 
     private final Runnable hideToastRunnable = () -> toastPill.setVisibility(View.GONE);
