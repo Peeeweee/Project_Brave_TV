@@ -109,7 +109,8 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             TabEntry cur = activeTab();
-            if (cur != null && !cur.onPortal && cur.webView != null) {
+            boolean remoteActive = (remoteServer != null && remoteServer.isRemoteRecentlyActive());
+            if (remoteActive && cur != null && !cur.onPortal && cur.webView != null) {
                 String js = "(function(){"
                     + "function fv(d){var v=d.querySelector('video');if(v&&isFinite(v.duration)&&v.duration>0)return v;"
                     + "var ifs=d.querySelectorAll('iframe');for(var i=0;i<ifs.length;i++){try{var iv=fv(ifs[i].contentDocument);if(iv)return iv;}catch(e){}}return null;}"
@@ -238,7 +239,9 @@ public class MainActivity extends Activity {
         s.setDisplayZoomControls(false);
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setOffscreenPreRaster(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         s.setUserAgentString(UA_MAC_DESKTOP);
         if (isPrivate) {
             s.setCacheMode(WebSettings.LOAD_NO_CACHE);
@@ -254,8 +257,8 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (request != null && request.getUrl() != null) {
-                    String url = request.getUrl().toString();
-                    if (!url.startsWith("file://") && AdBlocker.isAdUrl(url)) {
+                    Uri u = request.getUrl();
+                    if (!"file".equals(u.getScheme()) && AdBlocker.isAdUri(u)) {
                         return AdBlocker.createEmptyResponse();
                     }
                 }
@@ -447,6 +450,7 @@ public class MainActivity extends Activity {
             t.webView.setVisibility(active ? View.VISIBLE : View.GONE);
             if (active) {
                 t.webView.onResume();
+                t.webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
                 cursorView.attachTargetView(customVideoView != null ? customVideoView : t.webView);
                 cursorView.setPrivateTheme(t.isPrivate);
                 cursorView.setCursorEnabled(!t.onPortal && !t.youtubeTvMode);
@@ -457,6 +461,7 @@ public class MainActivity extends Activity {
                 }
             } else {
                 t.webView.onPause();
+                t.webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true);
             }
         }
         updateToolbarBadges();

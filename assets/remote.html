@@ -679,26 +679,33 @@
     if (inp.value.trim()) { post('/api/text', { t: inp.value }); inp.value = ''; inp.blur(); }
   });
 
-  // Trackpad (1-finger move, tap click, 2-finger smooth scroll)
+  // Zero-queue coalescing trackpad sender (max 1 in-flight request -> zero floaty Wi-Fi lag!)
   const pad = document.getElementById('trackpad');
   let mode = 'none';
   let lastX = 0, lastY = 0, startX = 0, startY = 0, startTime = 0;
-  let accumDx = 0, accumDy = 0, accumScroll = 0, flushPending = false;
+  let accumDx = 0, accumDy = 0, accumScroll = 0;
+  let cursorInFlight = false, scrollInFlight = false;
 
   function scheduleFlush() {
-    if (flushPending) return;
-    flushPending = true;
-    requestAnimationFrame(() => {
-      flushPending = false;
-      if (Math.abs(accumDx) > 0.5 || Math.abs(accumDy) > 0.5) {
-        post('/api/cursor', { dx: (accumDx * cursorSpeed).toFixed(1), dy: (accumDy * cursorSpeed).toFixed(1) });
-        accumDx = 0; accumDy = 0;
-      }
-      if (Math.abs(accumScroll) > 2) {
-        post('/api/scroll', { dy: Math.round(-accumScroll * 3.2) });
-        accumScroll = 0;
-      }
-    });
+    if (!cursorInFlight && (Math.abs(accumDx) > 0.5 || Math.abs(accumDy) > 0.5)) {
+      const dx = (accumDx * cursorSpeed).toFixed(1);
+      const dy = (accumDy * cursorSpeed).toFixed(1);
+      accumDx = 0; accumDy = 0;
+      cursorInFlight = true;
+      post('/api/cursor', { dx, dy }).finally(() => {
+        cursorInFlight = false;
+        if (Math.abs(accumDx) > 0.5 || Math.abs(accumDy) > 0.5) scheduleFlush();
+      });
+    }
+    if (!scrollInFlight && Math.abs(accumScroll) > 2) {
+      const dy = Math.round(-accumScroll * 3.2);
+      accumScroll = 0;
+      scrollInFlight = true;
+      post('/api/scroll', { dy }).finally(() => {
+        scrollInFlight = false;
+        if (Math.abs(accumScroll) > 2) scheduleFlush();
+      });
+    }
   }
 
   pad.addEventListener('touchstart', (e) => {

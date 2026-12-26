@@ -136,28 +136,42 @@ public class AdBlocker {
         return BLOCKED_DOMAINS.size();
     }
 
-    public static boolean isAdUrl(String url) {
-        if (url == null || url.isEmpty()) return false;
-        String lower = url.toLowerCase();
-
-        try {
-            Uri uri = Uri.parse(lower);
-            String host = uri.getHost();
-            if (host != null) {
-                if (BLOCKED_DOMAINS.contains(host)) return true;
-                int dot = host.indexOf('.');
-                while (dot > 0) {
-                    String parent = host.substring(dot + 1);
-                    if (BLOCKED_DOMAINS.contains(parent)) return true;
-                    dot = host.indexOf('.', dot + 1);
-                }
+    /** Fast-path check using Android's already-parsed Uri (avoids re-parsing on every request) */
+    public static boolean isAdUri(Uri uri) {
+        if (uri == null) return false;
+        String host = uri.getHost();
+        if (host != null) {
+            String h = host.toLowerCase();
+            if (BLOCKED_DOMAINS.contains(h)) return true;
+            int dot = h.indexOf('.');
+            while (dot > 0) {
+                if (BLOCKED_DOMAINS.contains(h.substring(dot + 1))) return true;
+                dot = h.indexOf('.', dot + 1);
             }
-        } catch (Exception ignored) {}
-
+        }
+        String path = uri.getPath();
+        if (path != null) {
+            String lp = path.toLowerCase();
+            // Skip fragment scan for static video/font/image assets
+            if (lp.endsWith(".ts") || lp.endsWith(".m3u8") || lp.endsWith(".mp4")
+                || lp.endsWith(".woff2") || lp.endsWith(".png") || lp.endsWith(".jpg") || lp.endsWith(".webp")) {
+                return false;
+            }
+        }
+        String lower = uri.toString().toLowerCase();
         for (String frag : BLOCKED_URL_FRAGMENTS) {
             if (lower.contains(frag)) return true;
         }
         return false;
+    }
+
+    public static boolean isAdUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        try {
+            return isAdUri(Uri.parse(url));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static WebResourceResponse createEmptyResponse() {
@@ -180,16 +194,18 @@ public class AdBlocker {
             + "[id^=\"google_ads_\"],[class*=\"ad-banner\"],[class*=\"ad-container\"]{display:none!important;}"
             + "';"
             + "const st=document.createElement('style'); st.textContent=css; (document.head||document.documentElement).appendChild(st);"
-            + "setInterval(function(){"
-            + "  try{"
-            + "    const skip=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');"
-            + "    if(skip) skip.click();"
-            + "    const adPlaying=document.querySelector('.ad-showing video');"
-            + "    if(adPlaying && isFinite(adPlaying.duration) && adPlaying.duration>0){"
-            + "      adPlaying.muted=true; adPlaying.currentTime=adPlaying.duration;"
-            + "    }"
-            + "  }catch(e){}"
-            + "}, 500);"
+            + "if(location.hostname.indexOf('youtube.com')>=0){"
+            + "  setInterval(function(){"
+            + "    try{"
+            + "      const skip=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');"
+            + "      if(skip) skip.click();"
+            + "      const adPlaying=document.querySelector('.ad-showing video');"
+            + "      if(adPlaying && isFinite(adPlaying.duration) && adPlaying.duration>0){"
+            + "        adPlaying.muted=true; adPlaying.currentTime=adPlaying.duration;"
+            + "      }"
+            + "    }catch(e){}"
+            + "  }, 600);"
+            + "}"
             + "})();";
     }
 }

@@ -19,6 +19,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Lightweight embedded HTTP server running inside Brave TV on port 3849.
@@ -53,8 +55,10 @@ public class TvRemoteServer {
 
     private final Context context;
     private final Listener listener;
+    private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private ServerSocket serverSocket;
     private volatile boolean running = false;
+    private volatile long lastClientActivityMs = 0L;
     private byte[] cachedRemoteHtml;
     private byte[] cachedIconPng;
 
@@ -74,7 +78,8 @@ public class TvRemoteServer {
                 serverSocket.setReuseAddress(true);
                 while (running) {
                     Socket client = serverSocket.accept();
-                    new Thread(() -> handleClient(client)).start();
+                    try { client.setTcpNoDelay(true); } catch (Exception ignored) {}
+                    pool.execute(() -> handleClient(client));
                 }
             } catch (Exception e) {
                 if (running) Log.e(TAG, "Server error", e);
@@ -87,6 +92,11 @@ public class TvRemoteServer {
         try {
             if (serverSocket != null) serverSocket.close();
         } catch (Exception ignored) {}
+        pool.shutdownNow();
+    }
+
+    public boolean isRemoteRecentlyActive() {
+        return (System.currentTimeMillis() - lastClientActivityMs) < 15_000L;
     }
 
     public String getLocalIpAddress() {
@@ -161,10 +171,12 @@ public class TvRemoteServer {
                 return;
             }
             if ("/api/status".equals(path)) {
+                lastClientActivityMs = System.currentTimeMillis();
                 String json = listener.getStatusJson();
                 sendResponse(out, "200 OK", "application/json; charset=utf-8", json.getBytes(StandardCharsets.UTF_8));
                 return;
             }
+            lastClientActivityMs = System.currentTimeMillis();
 
             Map<String, String> params = parseForm(!body.isEmpty() ? body : query);
 
