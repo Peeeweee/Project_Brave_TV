@@ -83,7 +83,35 @@ public class AdBlocker {
         "branch.io",
         "adjust.com",
         "appsflyer.com",
-        "crunchyroll.com/ads"
+        "crunchyroll.com/ads",
+        "adsterra.com",
+        "highrevenuegate.com",
+        "profitablegate.com",
+        "monetag.com",
+        "hilltopads.net",
+        "clickadu.com",
+        "onclickalgo.com",
+        "onclickmax.com",
+        "acscdn.com",
+        "a-ads.com",
+        "exosrv.com",
+        "realsrv.com",
+        "tsyndicate.com",
+        "magsrv.com",
+        "bidgear.com",
+        "adskeeper.com",
+        "mgid.com",
+        "dtscout.com",
+        "mc.yandex.ru",
+        "histats.com",
+        "adspyglass.com",
+        "betterbanners.org",
+        "alwingulla.com",
+        "glizauvo.net",
+        "inpagepush.com",
+        "pushame.com",
+        "pushub.net",
+        "syndication.realsrv.com"
     ));
 
     private static final String[] BLOCKED_URL_FRAGMENTS = new String[] {
@@ -98,7 +126,12 @@ public class AdBlocker {
         "doubleclick",
         "preroll",
         "vast.xml",
-        "vmap.xml"
+        "vmap.xml",
+        "popunder",
+        "pop.js",
+        "banner_ad",
+        "/ads/",
+        "advert"
     };
 
     public static boolean isAdUrl(String url) {
@@ -147,6 +180,7 @@ public class AdBlocker {
     public static String getCosmeticAdBlockJs() {
         return "(function(){"
             + "if(window.__btvShield) return; window.__btvShield=true;"
+            + "window.open=function(){return null;};"
             + "const css = '"
             + ".ytp-ad-module,.ytp-ad-overlay-container,.ytp-ad-player-overlay,#player-ads,ytd-ad-slot-renderer,"
             + "ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,ytd-companion-slot-renderer,"

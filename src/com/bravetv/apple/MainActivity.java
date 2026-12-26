@@ -95,6 +95,8 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
+        s.setSupportMultipleWindows(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUserAgentString(UA_MAC_DESKTOP);
 
@@ -141,8 +143,9 @@ public class MainActivity extends Activity {
                             "(function(){var vp=document.querySelector('meta[name=\"viewport\"]');if(!vp){vp=document.createElement('meta');vp.name='viewport';(document.head||document.documentElement).appendChild(vp);}vp.content='width=1920,initial-scale=1.0';document.documentElement.style.overflow='hidden';})();",
                             null
                         );
-                    } else {
-                        // Inject official WICG Spatial Navigation + Apple tvOS Reactive Focus Engine!
+                    } else if (!cursorView.isCursorEnabled()) {
+                        // Only inject spatial navigation when user explicitly switches to D-Pad Snap Mode
+                        // (avoids DOM scanning lag on heavy streaming sites like animepahe.ch!)
                         if (!spatialNavJs.isEmpty()) view.evaluateJavascript(spatialNavJs, null);
                         if (!tvReactiveJs.isEmpty()) view.evaluateJavascript(tvReactiveJs, null);
                     }
@@ -155,6 +158,24 @@ public class MainActivity extends Activity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                // Block popups & popunder ad windows on streaming sites (e.g. animepahe)
+                return false;
+            }
+
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, android.webkit.JsResult result) {
+                if (result != null) result.cancel();
+                return true;
+            }
+
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, android.webkit.JsResult result) {
+                if (result != null) result.cancel();
+                return true;
+            }
+
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (customVideoView != null) {
@@ -261,7 +282,7 @@ public class MainActivity extends Activity {
             @Override
             public void onRemoteScroll(int dy) {
                 runOnUiThread(() -> {
-                    if (webView != null) webView.scrollBy(0, dy);
+                    if (cursorView != null) cursorView.scrollByWheel(dy);
                 });
             }
 
@@ -539,14 +560,15 @@ public class MainActivity extends Activity {
             webView.loadUrl(url);
             showToast("YouTube TV · Native Arrows & OK · Hold BACK for Bar");
         } else {
-            // Spotify, Crunchyroll, Google, etc. -> Centered 1366px Mac Desktop + WICG Spatial D-Pad Navigation!
+            // Desktop & Streaming sites (Spotify, Crunchyroll, AnimePahe, Google):
+            // Centered ~1366px Mac Desktop + TV Bro-grade 60fps MouseEmulator (real :hover, real clicks, zero DOM lag!)
             isYouTubeTvMode = false;
             webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
-            // ~1370px centered MacBook-style viewport on 1080p TV (zero cutoff, zero mobile layout!)
             webView.setInitialScale(Math.round(140f / density));
-            cursorView.setCursorEnabled(false); // TV Spatial D-Pad ON by default (no cursor hassle!)
+            cursorView.setCursorEnabled(true);
+            cursorView.centerCursor();
             webView.loadUrl(url);
-            showToast("TV Reactive Mode · Snap with Arrows · Hold BACK for Bar");
+            showToast("Mouse Mode · Hold Arrows or Use iPhone Trackpad");
         }
         webView.requestFocus();
     }
