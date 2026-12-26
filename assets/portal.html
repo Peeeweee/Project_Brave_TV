@@ -367,9 +367,7 @@
 
       <aside class="remote-section">
         <div class="section-label">Phone Remote</div>
-        <div class="qr-frame">
-          <img id="remoteQrImg" alt="Scan to open Remote" />
-        </div>
+        <div id="qrFrame" class="qr-frame"></div>
         <div id="remoteUrlText" class="remote-url">192.168.100.4:3849</div>
         <div class="remote-desc">Scan with iPhone camera · Trackpad, Tabs, Video &amp; Pins</div>
       </aside>
@@ -396,6 +394,7 @@
     </div>
   </div>
 
+<script src="qrcode.js"></script>
 <script>
   const searchShell = document.getElementById('searchForm');
   const searchInput = document.getElementById('searchInput');
@@ -500,8 +499,16 @@
       if (BraveTVBridge.getRemoteUrl) url = BraveTVBridge.getRemoteUrl();
     }
     document.getElementById('remoteUrlText').textContent = url.replace('http://', '');
-    document.getElementById('remoteQrImg').src =
-      'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=0&data=' + encodeURIComponent(url);
+    try {
+      if (typeof qrcode === 'function') {
+        const qr = qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        document.getElementById('qrFrame').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+        const svg = document.getElementById('qrFrame').querySelector('svg');
+        if (svg) { svg.style.width = '128px'; svg.style.height = '128px'; }
+      }
+    } catch (e) {}
     renderDynamicData();
   }
   window.refreshStatus = refreshStatus;
