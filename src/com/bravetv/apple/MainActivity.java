@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -567,23 +568,74 @@ public class MainActivity extends Activity {
             public void onRemoteText(String text) {
                 runOnUiThread(() -> {
                     WebView wv = activeWebView();
-                    if (wv == null || text == null) return;
-                    String escaped = text.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "");
+                    if (wv == null || text == null || text.isEmpty()) return;
+                    String escaped = text.replace("\\", "\\\\").replace("'", "\\'").replace("\r", "").replace("\n", "");
                     String js = "(function(){"
-                        + "var el=document.activeElement;"
-                        + "if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA')){"
-                        + "  el=document.querySelector('input[type=\"search\"],input[type=\"text\"],input:not([type]),textarea');"
-                        + "  if(el) el.focus();"
+                        + "function deepActive(doc){"
+                        + "  var a=doc.activeElement;"
+                        + "  while(a && a.shadowRoot && a.shadowRoot.activeElement){ a=a.shadowRoot.activeElement; }"
+                        + "  return a;"
                         + "}"
-                        + "if(el){"
-                        + "  var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value');"
-                        + "  if(setter&&setter.set&&el.tagName==='INPUT'){setter.set.call(el,'" + escaped + "');}else{el.value='" + escaped + "';}"
-                        + "  el.dispatchEvent(new Event('input',{bubbles:true}));"
-                        + "  el.dispatchEvent(new Event('change',{bubbles:true}));"
-                        + "  el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,which:13,bubbles:true}));"
+                        + "function isEditable(e){"
+                        + "  if(!e) return false;"
+                        + "  if(e.isContentEditable) return true;"
+                        + "  var t=(e.tagName||'').toUpperCase();"
+                        + "  if(t==='TEXTAREA') return !e.disabled && !e.readOnly;"
+                        + "  if(t==='INPUT'){"
+                        + "    var ty=(e.type||'text').toLowerCase();"
+                        + "    return ['text','search','url','email','tel','password',''].indexOf(ty)>=0 && !e.disabled && !e.readOnly;"
+                        + "  }"
+                        + "  return false;"
                         + "}"
+                        + "var el=deepActive(document);"
+                        + "if(!isEditable(el)){"
+                        + "  var all=document.querySelectorAll('input,textarea,[contenteditable=\"true\"]');"
+                        + "  var best=null;"
+                        + "  for(var i=0;i<all.length;i++){"
+                        + "    var c=all[i];"
+                        + "    if(!isEditable(c)) continue;"
+                        + "    var r=c.getBoundingClientRect();"
+                        + "    if(r.width<24 || r.height<14) continue;"
+                        + "    var hint=((c.type||'')+' '+(c.name||'')+' '+(c.placeholder||'')+' '+(c.getAttribute('aria-label')||'')).toLowerCase();"
+                        + "    if(hint.indexOf('search')>=0 || c.name==='q' || c.name==='search_query'){ best=c; break; }"
+                        + "    if(!best) best=c;"
+                        + "  }"
+                        + "  el=best;"
+                        + "}"
+                        + "if(!el) return 'NO_INPUT';"
+                        + "el.focus();"
+                        + "if(el.isContentEditable){"
+                        + "  el.textContent='" + escaped + "';"
+                        + "} else {"
+                        + "  var proto=(el.tagName==='TEXTAREA')?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;"
+                        + "  var setter=Object.getOwnPropertyDescriptor(proto,'value');"
+                        + "  if(setter && setter.set){ setter.set.call(el,'" + escaped + "'); } else { el.value='" + escaped + "'; }"
+                        + "}"
+                        + "el.dispatchEvent(new Event('input',{bubbles:true}));"
+                        + "el.dispatchEvent(new Event('change',{bubbles:true}));"
+                        + "el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));"
+                        + "el.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));"
+                        + "if(el.form){"
+                        + "  try{ if(el.form.requestSubmit){ el.form.requestSubmit(); } else { el.form.submit(); } }catch(e){}"
+                        + "}"
+                        + "return 'OK';"
                         + "})();";
-                    wv.evaluateJavascript(js, null);
+
+                    wv.evaluateJavascript(js, res -> {
+                        if (res != null && res.contains("NO_INPUT")) {
+                            // Fallback for YouTube TV / custom virtual keyboards: dispatch real USB-style hardware key events!
+                            KeyCharacterMap kcm = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
+                            KeyEvent[] events = kcm.getEvents(text.toCharArray());
+                            if (events != null) {
+                                for (KeyEvent ev : events) {
+                                    wv.dispatchKeyEvent(ev);
+                                }
+                            }
+                            wv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+                            wv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+                        }
+                        showToast("Typed: " + text);
+                    });
                 });
             }
 
@@ -1046,7 +1098,11 @@ public class MainActivity extends Activity {
 
     private void applyZoomToWebView(TabEntry entry, int percent) {
         if (entry == null || entry.webView == null) return;
-        entry.webView.getSettings().setTextZoom(percent);
+        float z = percent / 100f;
+        entry.webView.evaluateJavascript(
+            "(function(){document.documentElement.style.zoom='" + z + "';})();",
+            null
+        );
     }
 
     private void applyCinemaMode(TabEntry entry, boolean enable) {
