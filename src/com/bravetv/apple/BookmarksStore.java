@@ -15,9 +15,22 @@ public class BookmarksStore {
     private static final String KEY_PINS = "custom_pins";
     private static final String KEY_HISTORY = "recent_history";
     private static final String KEY_ZOOM_PREFIX = "zoom_host_";
+    private static final String KEY_VIEWMODE_PREFIX = "viewmode_host_";
     private static final String KEY_AGGRESSIVE_SHIELD = "aggressive_shield";
     private static final int MAX_PINS = 8;
     private static final int MAX_HISTORY = 5;
+
+    public String getViewModeForUrl(String url) {
+        String host = extractHost(url);
+        if (host == null || host.isEmpty()) return "auto";
+        return prefs.getString(KEY_VIEWMODE_PREFIX + host, "auto");
+    }
+
+    public void setViewModeForUrl(String url, String mode) {
+        String host = extractHost(url);
+        if (host == null || host.isEmpty()) return;
+        prefs.edit().putString(KEY_VIEWMODE_PREFIX + host, mode).apply();
+    }
 
     public boolean isAggressiveShield() {
         return prefs.getBoolean(KEY_AGGRESSIVE_SHIELD, true);
