@@ -535,11 +535,12 @@
 
       <div class="two-col">
         <div class="panel">
-          <div class="section-label"><span>TV Apps &amp; Ad-Blocker</span><span id="rulesBadge">42k rules</span></div>
-          <div class="tri-row">
+          <div class="section-label"><span>TV Apps &amp; Ad-Blocker</span><span id="rulesBadge">164k rules</span></div>
+          <div class="quad-row">
+            <button class="chip-btn active" id="shieldToggleBtn" onclick="toggleShield()">Strict: ON</button>
+            <button class="chip-btn" onclick="updateAdblock()">Update Lists</button>
             <button class="chip-btn" onclick="openApp('aura')">aura kpd</button>
             <button class="chip-btn" onclick="openApp('tvhome')">TV Home</button>
-            <button class="chip-btn" onclick="updateAdblock()">Update Ads</button>
           </div>
         </div>
 
@@ -601,6 +602,7 @@
   function toggleCinema() { post('/api/cinema', {}).then(() => setTimeout(pollStatus, 300)); }
   function openApp(t) { post('/api/app', { t }); }
   function updateAdblock() { post('/api/update-adblock', {}); }
+  function toggleShield() { post('/api/shield', {}).then(() => setTimeout(pollStatus, 300)); }
   function tabCmd(c, i) { post('/api/tab', { c, i: i ?? -1 }).then(() => setTimeout(pollStatus, 350)); }
   function pinCurrent() {
     if (document.body.classList.contains('private-mode')) {
@@ -782,7 +784,13 @@
         document.getElementById('connState').textContent = 'TV Live';
         document.getElementById('modeToggleBtn').textContent = data.cursor ? 'Mouse' : 'D-Pad';
         document.getElementById('sleepBadge').textContent = data.sleepMins > 0 ? ('Sleep ' + data.sleepMins + 'm') : '';
-        document.getElementById('rulesBadge').textContent = (data.rules || 42000).toLocaleString() + ' rules';
+        document.getElementById('rulesBadge').textContent = (data.rules || 164000).toLocaleString() + ' rules';
+        const shieldBtn = document.getElementById('shieldToggleBtn');
+        if (shieldBtn) {
+          const agg = data.aggressive !== false;
+          shieldBtn.textContent = agg ? 'Strict: ON' : 'Standard';
+          shieldBtn.className = 'chip-btn' + (agg ? ' active' : '');
+        }
 
         // Sync Brave Private Mode theme across Phone/Laptop UI
         const isPriv = !!data.isPrivate;

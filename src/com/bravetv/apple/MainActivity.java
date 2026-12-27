@@ -269,7 +269,30 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (request == null || request.getUrl() == null) return false;
                 String url = request.getUrl().toString();
-                if (AdBlocker.isAdUrl(url)) return true;
+                if (AdBlocker.isAdUrl(url)) {
+                    AdBlocker.recordBlockedRedirect();
+                    return true;
+                }
+
+                // Aggressive Anti-Hijack Redirect Guard: stops streameast-style off-domain pop-under redirects!
+                if (bookmarksStore.isAggressiveShield() && request.isForMainFrame() && !entry.onPortal) {
+                    String curHost = extractRawHost(entry.url);
+                    String nextHost = extractRawHost(url);
+                    if (!curHost.isEmpty() && !nextHost.isEmpty()) {
+                        String curRoot = extractRootDomain(curHost);
+                        String nextRoot = extractRootDomain(nextHost);
+                        boolean fromSearch = curRoot.equals("google.com") || curRoot.equals("duckduckgo.com");
+                        if (!fromSearch && !curRoot.equals(nextRoot) && !isAuthUrl(url) && !isTrustedNavHost(nextHost)) {
+                            if (!request.hasGesture() || request.isRedirect() || isSuspiciousRedirect(url)) {
+                                AdBlocker.recordBlockedRedirect();
+                                showToast("Blocked redirect hijack");
+                                updateToolbarBadges();
+                                return true;
+                            }
+                        }
+                    }
+                }
+
                 // Automatically switch to clean Firefox Auth UA on Google/OAuth login pages
                 if (isAuthUrl(url)) {
                     if (!UA_AUTH_FIREFOX.equals(view.getSettings().getUserAgentString())) {
@@ -303,7 +326,7 @@ public class MainActivity extends Activity {
                     if (!entry.isPrivate) {
                         bookmarksStore.recordVisit(entry.title, url);
                     }
-                    view.evaluateJavascript(AdBlocker.getCosmeticAdBlockJs(), null);
+                    view.evaluateJavascript(AdBlocker.getCosmeticAdBlockJs(bookmarksStore.isAggressiveShield()), null);
                     if (!sitePolishJs.isEmpty()) {
                         view.evaluateJavascript(sitePolishJs, null);
                     }
@@ -551,6 +574,7 @@ public class MainActivity extends Activity {
                     TabEntry cur = activeTab();
                     obj.put("blocked", AdBlocker.getBlockedCount());
                     obj.put("rules", AdBlocker.getRuleCount());
+                    obj.put("aggressive", bookmarksStore.isAggressiveShield());
                     obj.put("cursor", cursorView != null && cursorView.isCursorEnabled());
                     obj.put("portal", cur == null || cur.onPortal);
                     obj.put("isPrivate", cur != null && cur.isPrivate);
@@ -820,17 +844,27 @@ public class MainActivity extends Activity {
 
             @Override
             public void onRemoteUpdateAdblock() {
-                runOnUiThread(() -> showToast("Updating Ad-Blocker from GitHub…"));
+                runOnUiThread(() -> showToast("Updating uBlock + HaGeZi lists…"));
                 new Thread(() -> {
                     int count = AdBlocker.updateFromGitHub(MainActivity.this);
                     runOnUiThread(() -> {
                         if (count > 0) {
-                            showToast("Ad-Blocker Updated: " + AdBlocker.getRuleCount() + " domains");
+                            showToast("Ad-Blocker Updated: " + count + " domains");
                         } else {
                             showToast("Blocklist update failed (check Wi-Fi)");
                         }
                     });
                 }).start();
+            }
+
+            @Override
+            public void onRemoteToggleShield() {
+                runOnUiThread(() -> {
+                    boolean next = !bookmarksStore.isAggressiveShield();
+                    bookmarksStore.setAggressiveShield(next);
+                    updateToolbarBadges();
+                    showToast(next ? "Aggressive Anti-Hijack Shield ON" : "Standard Shield Mode");
+                });
             }
 
             @Override
@@ -1059,20 +1093,14 @@ public class MainActivity extends Activity {
         });
         controlBar.addView(modeBtn);
 
-        shieldPill = new TextView(this);
-        shieldPill.setText("0 blocked");
-        shieldPill.setTextColor(Color.parseColor("#FB542B"));
-        shieldPill.setTextSize(11.5f);
-        shieldPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        shieldPill.setPadding(dp(10), dp(6), dp(10), dp(6));
-        GradientDrawable shieldBg = new GradientDrawable();
-        shieldBg.setColor(Color.parseColor("#141519"));
-        shieldBg.setCornerRadius(dp(8));
-        shieldBg.setStroke(dp(1), Color.parseColor("#2E313D"));
-        shieldPill.setBackground(shieldBg);
-        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        spLp.setMargins(dp(4), 0, 0, 0);
-        controlBar.addView(shieldPill, spLp);
+        shieldPill = makeBarButton("Strict: 0", v -> {
+            boolean next = !bookmarksStore.isAggressiveShield();
+            bookmarksStore.setAggressiveShield(next);
+            updateToolbarBadges();
+            setControlBarVisible(false);
+            showToast(next ? "Aggressive Anti-Hijack Shield ON" : "Standard Shield Mode");
+        });
+        controlBar.addView(shieldPill);
 
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1195,7 +1223,10 @@ public class MainActivity extends Activity {
 
     private void updateToolbarBadges() {
         runOnUiThread(() -> {
-            if (shieldPill != null) shieldPill.setText(AdBlocker.getBlockedCount() + " blocked");
+            if (shieldPill != null) {
+                String mode = bookmarksStore.isAggressiveShield() ? "Strict" : "Std";
+                shieldPill.setText(mode + ": " + AdBlocker.getBlockedCount());
+            }
             if (tabBtn != null) tabBtn.setText("Tab " + (activeTabIndex + 1) + "/" + tabs.size());
             if (modeBtn != null && cursorView != null) {
                 modeBtn.setText(cursorView.isCursorEnabled() ? "Mouse" : "D-Pad");
@@ -1335,6 +1366,42 @@ public class MainActivity extends Activity {
             || l.contains("facebook.com/login")
             || l.contains("/oauth")
             || l.contains("/signin");
+    }
+
+    private String extractRawHost(String url) {
+        if (url == null) return "";
+        try {
+            String h = Uri.parse(url).getHost();
+            return h != null ? h.toLowerCase() : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String extractRootDomain(String host) {
+        if (host == null || host.isEmpty()) return "";
+        String[] parts = host.split("\\.");
+        if (parts.length >= 2) {
+            return parts[parts.length - 2] + "." + parts[parts.length - 1];
+        }
+        return host;
+    }
+
+    private boolean isTrustedNavHost(String host) {
+        return host.contains("google.") || host.contains("duckduckgo.")
+            || host.contains("youtube.") || host.contains("youtu.be")
+            || host.contains("spotify.") || host.contains("crunchyroll.")
+            || host.contains("animepahe") || host.contains("kwik.")
+            || host.contains("tiktok.") || host.contains("instagram.")
+            || host.contains("facebook.") || host.contains("snapchat.");
+    }
+
+    private boolean isSuspiciousRedirect(String url) {
+        String l = url.toLowerCase();
+        return l.contains("click") || l.contains("redirect") || l.contains("offer")
+            || l.contains("track") || l.contains("bet") || l.contains("casino")
+            || l.contains("promo") || l.contains(".top/") || l.contains(".xyz/")
+            || l.contains(".icu/") || l.contains(".buzz/") || l.contains(".cfd/");
     }
 
     private String extractShortHost(String url) {

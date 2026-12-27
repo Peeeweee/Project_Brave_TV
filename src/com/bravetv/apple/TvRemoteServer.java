@@ -47,6 +47,7 @@ public class TvRemoteServer {
         void onRemoteCinema();
         void onRemoteApp(String target);
         void onRemoteUpdateAdblock();
+        void onRemoteToggleShield();
         void onRemoteTab(String cmd, int index);
         void onRemoteShred();
         void onRemotePin(String cmd, String url, String title);
@@ -212,6 +213,8 @@ public class TvRemoteServer {
                 listener.onRemoteApp(params.getOrDefault("t", ""));
             } else if ("/api/update-adblock".equals(path)) {
                 listener.onRemoteUpdateAdblock();
+            } else if ("/api/shield".equals(path)) {
+                listener.onRemoteToggleShield();
             } else if ("/api/tab".equals(path)) {
                 int idx = Math.round(parseFloat(params.get("i"), -1f));
                 listener.onRemoteTab(params.getOrDefault("c", ""), idx);
