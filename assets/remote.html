@@ -535,6 +535,25 @@
 
       <div class="two-col">
         <div class="panel">
+          <div class="section-label"><span>Per-Site View Mode (Saved)</span><span id="viewModeLabel">Auto</span></div>
+          <div class="quad-row" id="viewModeRow">
+            <button class="chip-btn active" data-vm="auto" onclick="setViewMode('auto')">Auto</button>
+            <button class="chip-btn" data-vm="desktop" onclick="setViewMode('desktop')">Desktop</button>
+            <button class="chip-btn" data-vm="mobile" onclick="setViewMode('mobile')">Mobile</button>
+            <button class="chip-btn" data-vm="tv" onclick="setViewMode('tv')">TV</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="section-label"><span>TV Memory &amp; Capacity</span><span id="ramBadge">-- MB free</span></div>
+          <div class="bar-row">
+            <button class="chip-btn" style="flex:1;" onclick="freeTvRam()">Freeze Idle Tabs &amp; Free RAM</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
           <div class="section-label"><span>TV Apps &amp; Ad-Blocker</span><span id="rulesBadge">164k rules</span></div>
           <div class="quad-row">
             <button class="chip-btn active" id="shieldToggleBtn" onclick="toggleShield()">Strict: ON</button>
@@ -603,6 +622,8 @@
   function openApp(t) { post('/api/app', { t }); }
   function updateAdblock() { post('/api/update-adblock', {}); }
   function toggleShield() { post('/api/shield', {}).then(() => setTimeout(pollStatus, 300)); }
+  function setViewMode(m) { post('/api/viewmode', { m }).then(() => setTimeout(pollStatus, 500)); }
+  function freeTvRam() { post('/api/freeram', {}).then(() => setTimeout(pollStatus, 400)); }
   function tabCmd(c, i) { post('/api/tab', { c, i: i ?? -1 }).then(() => setTimeout(pollStatus, 350)); }
   function pinCurrent() {
     if (document.body.classList.contains('private-mode')) {
@@ -833,14 +854,23 @@
           document.getElementById('playBtn').textContent = 'Play';
         }
 
-        // Tabs
+        const vm = data.viewMode || 'auto';
+        document.getElementById('viewModeLabel').textContent = vm.toUpperCase();
+        document.querySelectorAll('#viewModeRow .chip-btn').forEach(b => {
+          b.className = 'chip-btn' + (b.dataset.vm === vm ? ' active' : '');
+        });
+        if (typeof data.freeRamMb === 'number' && data.freeRamMb > 0) {
+          document.getElementById('ramBadge').textContent = data.freeRamMb + ' MB free';
+        }
+
+        // Tabs (up to 6 with Frozen Tab indicator!)
         const tabsBar = document.getElementById('tabsBar');
         tabsBar.innerHTML = '';
         (data.tabs || []).forEach(t => {
           const chip = document.createElement('div');
           chip.className = 'tab-chip' + (t.active ? ' active' : '') + (t.priv ? ' priv' : '');
           const lbl = document.createElement('span');
-          const prefix = (t.playing ? '▶ ' : '') + (t.priv ? '[Private] ' : '');
+          const prefix = (t.playing ? '▶ ' : (t.frozen ? '❄ ' : '')) + (t.priv ? '[Private] ' : '');
           lbl.textContent = prefix + (t.title || 'Tab').slice(0, 16);
           lbl.onclick = () => tabCmd('switch', t.index);
           chip.appendChild(lbl);
@@ -852,7 +882,7 @@
           }
           tabsBar.appendChild(chip);
         });
-        if ((data.tabs || []).length < 4) {
+        if ((data.tabs || []).length < 6) {
           const add = document.createElement('div');
           add.className = 'tab-chip tab-add'; add.textContent = '+ Tab';
           add.onclick = () => tabCmd('new', -1);
