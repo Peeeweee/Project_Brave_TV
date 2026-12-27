@@ -1,8 +1,11 @@
 package com.bravetv.apple;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -23,6 +26,7 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -45,13 +49,16 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     private static final String PORTAL_URL = "file:///android_asset/portal.html";
-    private static final int MAX_TABS = 4;
+    private static final int MAX_TABS = 6;
 
     private static final String UA_TV =
         "Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0 Safari/605.1.15";
 
     private static final String UA_MAC_DESKTOP =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+
+    private static final String UA_MOBILE =
+        "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36";
 
     // Clean Firefox Desktop UA for OAuth pages (accounts.google.com, Spotify login)
     // Avoids Chromium Sec-CH-UA "Android WebView" mismatch that triggers "browser may not be secure"
@@ -60,12 +67,15 @@ public class MainActivity extends Activity {
 
     private static class TabEntry {
         WebView webView;
+        Bundle savedState;
+        boolean frozen = false;
         boolean onPortal = true;
         boolean youtubeTvMode = false;
         boolean isPrivate = false;
         boolean cinemaMode = false;
         boolean isPlaying = false;
         int zoomPercent = 100;
+        String viewMode = "auto";
         String title = "Home";
         String url = PORTAL_URL;
     }
@@ -96,6 +106,7 @@ public class MainActivity extends Activity {
     private String spotifyTvJs = "";
     private String sitePolishJs = "";
     private String socialTvJs = "";
+    private String widevineJs = "";
     private boolean backLongPressed = false;
     private float density = 2.0f;
 
@@ -163,6 +174,7 @@ public class MainActivity extends Activity {
         spotifyTvJs = loadAssetText("spotify_tv.js");
         sitePolishJs = loadAssetText("site_tv_polish.js");
         socialTvJs = loadAssetText("social_tv.js");
+        widevineJs = loadAssetText("widevine_robustness.js");
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
@@ -203,6 +215,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            freezeBackgroundTabs(false);
+        }
+    }
+
+    private int freezeBackgroundTabs(boolean clearActiveCache) {
+        int frozenNow = 0;
+        for (int i = 0; i < tabs.size(); i++) {
+            if (i == activeTabIndex) {
+                if (clearActiveCache && tabs.get(i).webView != null) {
+                    tabs.get(i).webView.clearCache(false);
+                }
+                continue;
+            }
+            TabEntry t = tabs.get(i);
+            if (!t.frozen && t.webView != null && !t.isPlaying) {
+                Bundle b = new Bundle();
+                t.webView.saveState(b);
+                t.savedState = b;
+                t.frozen = true;
+                webContainer.removeView(t.webView);
+                t.webView.destroy();
+                t.webView = null;
+                frozenNow++;
+            }
+        }
+        return frozenNow;
+    }
+
+    private long getAvailableRamMb() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            if (am != null) {
+                am.getMemoryInfo(mi);
+                return mi.availMem / (1024L * 1024L);
+            }
+        } catch (Exception ignored) {}
+        return 0L;
+    }
+
     private TabEntry activeTab() {
         if (tabs.isEmpty()) return null;
         if (activeTabIndex < 0 || activeTabIndex >= tabs.size()) activeTabIndex = 0;
@@ -219,9 +275,37 @@ public class MainActivity extends Activity {
             int victim = (activeTabIndex == 0) ? 1 : 0;
             closeTab(victim);
         }
+        // Proactively freeze older idle tabs when >2 live tabs exist on 2GB RAM TV
+        if (tabs.size() >= 2) {
+            freezeBackgroundTabs(false);
+        }
 
         TabEntry entry = new TabEntry();
         entry.isPrivate = isPrivate;
+        entry.webView = createConfiguredWebView(entry);
+        tabs.add(entry);
+        webContainer.addView(entry.webView, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        if (switchToIt) {
+            switchToTab(tabs.size() - 1);
+        } else {
+            entry.webView.setVisibility(View.GONE);
+        }
+
+        if (PORTAL_URL.equals(initialUrl)) {
+            openPortalInTab(entry);
+        } else {
+            navigateInTab(entry, initialUrl);
+        }
+        updateToolbarBadges();
+        return entry;
+    }
+
+    private WebView createConfiguredWebView(TabEntry entry) {
+        boolean isPrivate = entry.isPrivate;
         WebView wv = new WebView(this);
         wv.setBackgroundColor(Color.parseColor("#141519"));
         wv.setFocusable(true);
@@ -308,6 +392,36 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null && !url.startsWith("file://") && !widevineJs.isEmpty()) {
+                    view.evaluateJavascript(widevineJs, null);
+                }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // Gracefully recover if Android's Low Memory Killer kills a heavy tab renderer!
+                runOnUiThread(() -> {
+                    String recoverUrl = (entry.url != null && !entry.url.isEmpty()) ? entry.url : PORTAL_URL;
+                    webContainer.removeView(view);
+                    try { view.destroy(); } catch (Exception ignored) {}
+                    entry.webView = createConfiguredWebView(entry);
+                    webContainer.addView(entry.webView, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    ));
+                    if (entry == activeTab()) {
+                        cursorView.attachTargetView(entry.webView);
+                        showToast("Recovered tab after low memory");
+                    }
+                    if (PORTAL_URL.equals(recoverUrl)) openPortalInTab(entry);
+                    else navigateInTab(entry, recoverUrl);
+                });
+                return true;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (url == null) return;
@@ -328,6 +442,9 @@ public class MainActivity extends Activity {
                         bookmarksStore.recordVisit(entry.title, url);
                     }
                     view.evaluateJavascript(AdBlocker.getCosmeticAdBlockJs(bookmarksStore.isAggressiveShield()), null);
+                    if (!widevineJs.isEmpty()) {
+                        view.evaluateJavascript(widevineJs, null);
+                    }
                     if (!sitePolishJs.isEmpty()) {
                         view.evaluateJavascript(sitePolishJs, null);
                     }
@@ -461,26 +578,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        entry.webView = wv;
-        tabs.add(entry);
-        webContainer.addView(wv, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ));
-
-        if (switchToIt) {
-            switchToTab(tabs.size() - 1);
-        } else {
-            wv.setVisibility(View.GONE);
-        }
-
-        if (PORTAL_URL.equals(initialUrl)) {
-            openPortalInTab(entry);
-        } else {
-            navigateInTab(entry, initialUrl);
-        }
-        updateToolbarBadges();
-        return entry;
+        return wv;
     }
 
     private void switchToTab(int index) {
@@ -489,8 +587,25 @@ public class MainActivity extends Activity {
         for (int i = 0; i < tabs.size(); i++) {
             TabEntry t = tabs.get(i);
             boolean active = (i == activeTabIndex);
-            t.webView.setVisibility(active ? View.VISIBLE : View.GONE);
             if (active) {
+                // Transparently restore frozen tab from Bundle!
+                if (t.frozen || t.webView == null) {
+                    t.webView = createConfiguredWebView(t);
+                    webContainer.addView(t.webView, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    ));
+                    t.frozen = false;
+                    if (t.savedState != null) {
+                        t.webView.restoreState(t.savedState);
+                        t.savedState = null;
+                    } else if (PORTAL_URL.equals(t.url)) {
+                        openPortalInTab(t);
+                    } else {
+                        navigateInTab(t, t.url);
+                    }
+                }
+                t.webView.setVisibility(View.VISIBLE);
                 t.webView.onResume();
                 t.webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
                 cursorView.attachTargetView(customVideoView != null ? customVideoView : t.webView);
@@ -501,7 +616,8 @@ public class MainActivity extends Activity {
                 if (t.onPortal) {
                     t.webView.evaluateJavascript("if(window.refreshStatus) window.refreshStatus();", null);
                 }
-            } else {
+            } else if (t.webView != null) {
+                t.webView.setVisibility(View.GONE);
                 t.webView.onPause();
                 t.webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true);
             }
@@ -516,13 +632,16 @@ public class MainActivity extends Activity {
             return;
         }
         TabEntry removed = tabs.remove(index);
-        if (removed.isPrivate) {
-            removed.webView.clearCache(true);
-            removed.webView.clearHistory();
-            CookieManager.getInstance().removeSessionCookies(null);
+        if (removed.webView != null) {
+            if (removed.isPrivate) {
+                removed.webView.clearCache(true);
+                removed.webView.clearHistory();
+                CookieManager.getInstance().removeSessionCookies(null);
+            }
+            webContainer.removeView(removed.webView);
+            removed.webView.destroy();
+            removed.webView = null;
         }
-        webContainer.removeView(removed.webView);
-        removed.webView.destroy();
         if (activeTabIndex >= tabs.size()) activeTabIndex = tabs.size() - 1;
         switchToTab(activeTabIndex);
     }
@@ -558,22 +677,37 @@ public class MainActivity extends Activity {
 
         tab.onPortal = false;
         tab.url = url;
+        tab.viewMode = bookmarksStore.getViewModeForUrl(url);
         setControlBarVisible(false);
 
-        if (url.contains("youtube.com/tv")) {
+        boolean useTv = "tv".equals(tab.viewMode) || ("auto".equals(tab.viewMode) && url.contains("youtube.com/tv"));
+        boolean useMobile = "mobile".equals(tab.viewMode);
+
+        if (useTv) {
             tab.youtubeTvMode = true;
             tab.webView.getSettings().setUserAgentString(UA_TV);
             tab.webView.setInitialScale(Math.round(100f / density));
             if (tab == activeTab()) cursorView.setCursorEnabled(false);
             tab.webView.loadUrl(url);
-            showToast("YouTube TV · Native Arrows & OK");
+            showToast("TV Mode · Native Arrows & OK");
+        } else if (useMobile) {
+            tab.youtubeTvMode = false;
+            tab.cinemaMode = false;
+            tab.zoomPercent = bookmarksStore.getZoomForUrl(url, 100);
+            tab.webView.getSettings().setUserAgentString(UA_MOBILE);
+            tab.webView.setInitialScale(0);
+            if (tab == activeTab()) {
+                cursorView.setCursorEnabled(true);
+                cursorView.centerCursor();
+            }
+            tab.webView.loadUrl(url);
+            showToast("Mobile View · Hold Arrows or Use iPhone Trackpad");
         } else {
             tab.youtubeTvMode = false;
             tab.cinemaMode = false;
             int defaultZoom = url.contains("open.spotify.com") ? 90 : (isSocialUrl(url) ? 95 : 100);
             tab.zoomPercent = bookmarksStore.getZoomForUrl(url, defaultZoom);
             tab.webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
-            // Keep Google Search at native stable scale (0) so it never oscillates between mobile & desktop layouts
             boolean isGoogle = url.contains("google.com");
             tab.webView.setInitialScale(isGoogle ? 0 : Math.round(140f / density));
             if (tab == activeTab()) {
@@ -581,7 +715,7 @@ public class MainActivity extends Activity {
                 cursorView.centerCursor();
             }
             tab.webView.loadUrl(url);
-            showToast(tab.isPrivate ? "Private Tab · History & Cookies Off" : "Mouse Mode · Hold Arrows or Use iPhone Trackpad");
+            showToast(tab.isPrivate ? "Private Tab · DuckDuckGo + Zero History" : "Desktop View · Hold Arrows or Use iPhone Trackpad");
         }
         tab.webView.requestFocus();
     }
@@ -602,6 +736,8 @@ public class MainActivity extends Activity {
                     obj.put("currentUrl", cur != null ? cur.url : "");
                     obj.put("currentTitle", cur != null ? cur.title : "Home");
                     obj.put("zoom", cur != null ? cur.zoomPercent : 100);
+                    obj.put("viewMode", cur != null ? cur.viewMode : "auto");
+                    obj.put("freeRamMb", getAvailableRamMb());
                     obj.put("cinema", cur != null && cur.cinemaMode);
                     obj.put("hasVideo", liveHasVideo);
                     obj.put("videoTime", Math.round(liveVideoTime));
@@ -630,6 +766,7 @@ public class MainActivity extends Activity {
                         to.put("active", i == activeTabIndex);
                         to.put("priv", t.isPrivate);
                         to.put("playing", t.isPlaying);
+                        to.put("frozen", t.frozen);
                         tabArr.put(to);
                     }
                     obj.put("tabs", tabArr);
@@ -885,6 +1022,24 @@ public class MainActivity extends Activity {
                     bookmarksStore.setAggressiveShield(next);
                     updateToolbarBadges();
                     showToast(next ? "Aggressive Anti-Hijack Shield ON" : "Standard Shield Mode");
+                });
+            }
+
+            @Override
+            public void onRemoteViewMode(String mode) {
+                runOnUiThread(() -> {
+                    TabEntry cur = activeTab();
+                    if (cur == null || cur.onPortal) return;
+                    bookmarksStore.setViewModeForUrl(cur.url, mode);
+                    navigateInTab(cur, cur.url);
+                });
+            }
+
+            @Override
+            public void onRemoteFreeRam() {
+                runOnUiThread(() -> {
+                    int n = freezeBackgroundTabs(true);
+                    showToast("Freed TV RAM · " + n + " tabs frozen · " + getAvailableRamMb() + " MB free");
                 });
             }
 
