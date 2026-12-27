@@ -22,6 +22,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -240,7 +241,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setOffscreenPreRaster(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         s.setUserAgentString(UA_MAC_DESKTOP);
         if (isPrivate) {
@@ -359,6 +360,24 @@ public class MainActivity extends Activity {
         });
 
         wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                // Grant Widevine DRM (RESOURCE_PROTECTED_MEDIA_ID) for Spotify Web, Crunchyroll & DRM streams!
+                if (request == null) return;
+                runOnUiThread(() -> {
+                    String[] res = request.getResources();
+                    if (res != null) {
+                        for (String r : res) {
+                            if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(r)) {
+                                request.grant(new String[] { PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID });
+                                return;
+                            }
+                        }
+                    }
+                    request.deny();
+                });
+            }
+
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 if (entry == activeTab()) {
@@ -554,7 +573,9 @@ public class MainActivity extends Activity {
             int defaultZoom = url.contains("open.spotify.com") ? 90 : (isSocialUrl(url) ? 95 : 100);
             tab.zoomPercent = bookmarksStore.getZoomForUrl(url, defaultZoom);
             tab.webView.getSettings().setUserAgentString(UA_MAC_DESKTOP);
-            tab.webView.setInitialScale(Math.round(140f / density));
+            // Keep Google Search at native stable scale (0) so it never oscillates between mobile & desktop layouts
+            boolean isGoogle = url.contains("google.com");
+            tab.webView.setInitialScale(isGoogle ? 0 : Math.round(140f / density));
             if (tab == activeTab()) {
                 cursorView.setCursorEnabled(true);
                 cursorView.centerCursor();
@@ -1326,6 +1347,10 @@ public class MainActivity extends Activity {
 
     private void applyZoomToWebView(TabEntry entry, int percent) {
         if (entry == null || entry.webView == null) return;
+        if (percent == 100) {
+            entry.webView.evaluateJavascript("(function(){document.documentElement.style.zoom='';})();", null);
+            return;
+        }
         float z = percent / 100f;
         entry.webView.evaluateJavascript(
             "(function(){document.documentElement.style.zoom='" + z + "';})();",
